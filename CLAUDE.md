@@ -154,7 +154,7 @@ On-device launchd (wrappers in `scripts/cron/`; read [launchd/README.md](launchd
 - **Commits:** template at [docs/archive/commit_message_template.md](docs/archive/commit_message_template.md) — `<type>(<scope>): <subject>` + Problem/Solution/Impact/Files Changed sections
 - **Claim provenance:** claims from research audits carry `source_insight_id`/`source_claim_id` — always link the EXISTING claim, never duplicate
 - **No auth on API routes** — deliberate (personal tool on own hardware); revisit only if deployed off-box
-- **Env:** `.env.local` (DATABASE_URL_POOLER/DIRECT, IBKR_FLEX_*, MASSIVE_*, COINBASE_PRIME_*, HYPERLIQUID_WALLET_ADDRESS, KRAKEN_*, DERIBIT_*, HELIUS_API_KEY + SOLANA_WALLETS, FINNHUB_*)
+- **Env:** `.env.local` (DATABASE_URL_POOLER/DIRECT, `IBKR_FLEX_TOKEN_<CONFIG_KEY>` per flex config — CONFIG_KEY is `ID_` + the `flex_query_configs` UUID with hyphens removed — plus `IBKR_FLEX_TOKENS` for Actions and `IBKR_FLEX_*` fallbacks, MASSIVE_*, COINBASE_PRIME_*, HYPERLIQUID_WALLET_ADDRESS, KRAKEN_*, DERIBIT_*, HELIUS_API_KEY + SOLANA_WALLETS, FINNHUB_*). `flex_query_configs.flex_token` is a deprecated fallback only.
 
 ## Skills (`.claude/skills/`)
 

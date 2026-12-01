@@ -43,8 +43,22 @@ jobs:
           DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
           USE_DIRECT_CONNECTION: ${{ secrets.USE_DIRECT_CONNECTION }}
 
-          # IBKR Flex API credentials
+          # IBKR Flex API credentials.
+          # Per-config token resolution (highest precedence first):
+          #   1. IBKR_FLEX_TOKEN_<CONFIG_KEY>
+          #   2. IBKR_FLEX_TOKENS JSON object, key = CONFIG_KEY
+          #   3. flex_query_configs.flex_token (deprecated)
+          #   4. IBKR_FLEX_TOKEN
+          # CONFIG_KEY = ID_ + flex_query_configs.id (hyphens removed, uppercased).
+          # Actions cannot enumerate secrets, and config ids are data, so the
+          # workflow injects one JSON secret. A direct per-config variable still
+          # wins when it is present in the environment (Mac mini .env.local, or
+          # an explicit line added below once the key is known).
+          # Synthetic example, not a real config. Uncomment and point at the
+          # matching Actions secret once that config key exists:
+          # IBKR_FLEX_TOKEN_ID_0123456789ABCDEF0123456789ABCDEF: from the secret of the same name
           IBKR_FLEX_TOKEN: ${{ secrets.IBKR_FLEX_TOKEN }}
+          IBKR_FLEX_TOKENS: ${{ secrets.IBKR_FLEX_TOKENS }}
           IBKR_FLEX_POSITIONS_QUERY_ID: ${{ secrets.IBKR_FLEX_POSITIONS_QUERY_ID }}
           IBKR_FLEX_TRADES_QUERY_ID: ${{ secrets.IBKR_FLEX_TRADES_QUERY_ID }}
           IBKR_FLEX_BASE_URL: ${{ secrets.IBKR_FLEX_BASE_URL }}

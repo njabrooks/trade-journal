@@ -1152,7 +1152,9 @@ export const flexQueryConfigs = pgTable('flex_query_configs', {
     .references(() => accounts.id, { onDelete: 'cascade' }),
   queryName: text('query_name').notNull(),
   queryType: text('query_type').notNull(), // 'positions' | 'trades'
-  flexToken: text('flex_token'), // Can be null if using env var
+  // Deprecated. Prefer IBKR_FLEX_TOKEN_<CONFIG_KEY> / IBKR_FLEX_TOKENS.
+  // Kept so ingestion still runs before those secrets exist. Do not null or drop here.
+  flexToken: text('flex_token'),
   queryId: text('query_id'), // Can be null if using env var
   isActive: boolean('is_active').notNull().default(true),
   scheduleCron: text('schedule_cron'), // Cron expression for scheduling

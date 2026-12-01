@@ -25,7 +25,8 @@ config({ path: resolve(__dirname, '..', '.env.local') });
 import { db } from '../src/db';
 import { flexQueryConfigs } from '../src/db/schema';
 import { eq } from 'drizzle-orm';
-import { fetchFlexQuery, FlexApiError } from '../src/lib/ingestion/flex/api';
+import { fetchFlexQuery } from '../src/lib/ingestion/flex/api';
+import { redactFlexSecrets } from '../src/lib/ingestion/flex/flexCredentials';
 import { processPositionsCsv, processTradesCsv } from '../src/lib/ingestion/flex/processCsv';
 import {
   classifyFlexFailure,
@@ -139,6 +140,7 @@ async function runIngestionForConfig(
     console.log(`[${flexConfig.queryName}] Fetching Flex query...`);
     
     const result = await fetchFlexQuery({
+      configId: flexConfig.id,
       flexToken: flexConfig.flexToken || undefined,
       queryId: flexConfig.queryId || undefined,
       queryType: flexConfig.queryType as 'positions' | 'trades',
@@ -199,6 +201,11 @@ async function runIngestionForConfig(
     } else if (error && typeof error === 'object') {
       errorMessage = JSON.stringify(error);
     }
+
+    errorMessage = redactFlexSecrets(errorMessage, {
+      tokens: [flexConfig.flexToken, process.env.IBKR_FLEX_TOKEN],
+      queryIds: [flexConfig.queryId],
+    });
 
     const dailyPositionCaptured = dailyPositionCoverage.has(flexConfig.accountId);
     const disposition = classifyFlexFailure(errorMessage, dailyPositionCaptured);
