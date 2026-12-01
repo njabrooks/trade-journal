@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { IngestionTabs } from '@/components/layout/IngestionTabs';
+import { flexTokenEnvNameForConfigId } from '@/lib/ingestion/flex/flexConfigKey';
 
 interface FlexQueryConfig {
   id: string;
@@ -299,10 +300,12 @@ export default function FlexConfigsPage() {
                   value={formData.flexToken}
                   onChange={(e) => setFormData({ ...formData, flexToken: e.target.value })}
                   className="w-full px-3 py-2 border rounded"
-                  placeholder="Your IBKR Flex Web Service token (or use IBKR_FLEX_TOKEN env var)"
+                  placeholder="Deprecated. Prefer IBKR_FLEX_TOKEN_<CONFIG_KEY>"
                 />
                 <p className="text-xs text-muted-foreground mt-1">
-                  Optional if IBKR_FLEX_TOKEN environment variable is set
+                  Deprecated in the database. After this row exists, set IBKR_FLEX_TOKEN_&lt;CONFIG_KEY&gt;
+                  (shown on the card, and in .env.example) in .env.local and in GitHub Actions.
+                  Leave blank to keep a stored token. IBKR_FLEX_TOKEN is only the last-resort fallback.
                 </p>
               </div>
 
@@ -394,6 +397,9 @@ export default function FlexConfigsPage() {
                       </span>
                     </div>
                     <div className="text-sm text-muted-foreground space-y-1">
+                      <div className="font-mono text-xs break-all">
+                        Token env: {flexTokenEnvNameForConfigId(config.id) ?? 'config id is not a UUID'}
+                      </div>
                       <div>
                         Account: {accounts.find((a) => a.id === config.accountId)?.label || config.accountId}
                       </div>

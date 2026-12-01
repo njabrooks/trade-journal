@@ -13,7 +13,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { flexQueryConfigs } from '@/db/schema';
 import { and, eq } from 'drizzle-orm';
-import { fetchFlexQuery, FlexApiError } from '@/lib/ingestion/flex/api';
+import { fetchFlexQuery } from '@/lib/ingestion/flex/api';
+import { redactFlexSecrets } from '@/lib/ingestion/flex/flexCredentials';
 import { startProcess, completeProcess, failProcess } from '@/lib/services/processTracking';
 import { processPositionsCsv, processTradesCsv } from '@/lib/ingestion/flex/processCsv';
 import {
@@ -138,7 +139,8 @@ async function runIngestionForConfig(
     // Fetch Flex query result from IBKR
     // Use config values if provided, otherwise will fall back to env vars
     const result = await fetchFlexQuery({
-      flexToken: flexConfig.flexToken || undefined, // Empty string becomes undefined to use env var
+      configId: flexConfig.id,
+      flexToken: flexConfig.flexToken || undefined, // Legacy column. Empty string uses env resolution.
       queryId: flexConfig.queryId || undefined,
       queryType: flexConfig.queryType as 'positions' | 'trades',
     });
@@ -182,18 +184,22 @@ async function runIngestionForConfig(
     let errorMessage = 'Unknown error';
     let errorDetails: any = null;
 
+    const secretMaterial = {
+      tokens: [flexConfig.flexToken, process.env.IBKR_FLEX_TOKEN],
+      queryIds: [flexConfig.queryId],
+    };
     if (error instanceof Error) {
-      errorMessage = error.message;
+      errorMessage = redactFlexSecrets(error.message, secretMaterial);
       errorDetails = {
         name: error.name,
-        message: error.message,
-        stack: error.stack,
+        message: errorMessage,
+        stack: error.stack ? redactFlexSecrets(error.stack, secretMaterial) : undefined,
       };
     } else if (typeof error === 'string') {
-      errorMessage = error;
+      errorMessage = redactFlexSecrets(error, secretMaterial);
     } else if (error && typeof error === 'object') {
-      errorMessage = JSON.stringify(error);
-      errorDetails = error;
+      errorMessage = redactFlexSecrets(JSON.stringify(error), secretMaterial);
+      errorDetails = errorMessage;
     }
 
     // Log full error for debugging

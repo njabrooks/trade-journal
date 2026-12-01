@@ -99,6 +99,12 @@ DATABASE_URL_REMOTE=postgresql://postgres.xxx:password@aws-1-eu-north-1.pooler.s
 USE_DIRECT_CONNECTION=false
 
 # IBKR Flex API
+# One variable per flex_query_configs row. CONFIG_KEY = ID_ + the row UUID
+# with hyphens removed, uppercased. List names only:
+#   npx tsx scripts/ops/list-flex-token-env-names.ts
+# Synthetic example (not a real config): see .env.example
+# IBKR_FLEX_TOKEN_ID_0123456789ABCDEF0123456789ABCDEF=<token-for-that-config>
+# Legacy fallback, used only when that config has no per-config token and no flex_token value.
 IBKR_FLEX_TOKEN=<your-token>
 IBKR_FLEX_POSITIONS_QUERY_ID=<query-id>
 IBKR_FLEX_TRADES_QUERY_ID=<query-id>

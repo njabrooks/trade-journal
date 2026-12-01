@@ -4,16 +4,34 @@
  * Handles fetching Flex query results from IBKR Flex Web Service API
  * Documentation: https://www.interactivebrokers.com/en/index.php?f=16457
  * 
- * Environment Variables:
- * - IBKR_FLEX_TOKEN: Default FLEX token (can be overridden per config)
+ * Token resolution (see flexCredentials.ts):
+ * - IBKR_FLEX_TOKEN_<CONFIG_KEY>: per-config token. CONFIG_KEY is ID_ plus the
+ *   flex_query_configs UUID with hyphens removed, uppercased.
+ * - IBKR_FLEX_TOKENS: JSON object of those same keys, used by GitHub Actions.
+ * - flexToken on the request: legacy flex_query_configs.flex_token column.
+ * - IBKR_FLEX_TOKEN: last-resort fallback.
+ *
+ * Other environment variables:
  * - IBKR_FLEX_POSITIONS_QUERY_ID: Default positions query ID
  * - IBKR_FLEX_TRADES_QUERY_ID: Default trades query ID
- * - IBKR_FLEX_BASE_URL: Base URL for Flex API (default: https://gdcdyn.interactivebrokers.com/Universal/servlet)
+ * - IBKR_FLEX_BASE_URL: Base URL for Flex API (default: https://www.interactivebrokers.com/Universal/servlet)
  * - IBKR_FLEX_WAIT_MS: Wait time in ms before fetching results (default: 3000)
  */
 
+import {
+  describeFlexTokenResolution,
+  flexRequestLogFields,
+  redactFlexSecrets,
+  redactUnknown,
+  resolveFlexToken,
+  type FlexSecretMaterial,
+} from './flexCredentials';
+
 export interface FlexQueryConfig {
-  flexToken?: string; // Optional - will use IBKR_FLEX_TOKEN from env if not provided
+  /** flex_query_configs.id. Selects IBKR_FLEX_TOKEN_<CONFIG_KEY>. */
+  configId?: string;
+  /** Legacy flex_query_configs.flex_token. Deprecated. Still used during migration. */
+  flexToken?: string;
   queryId?: string; // Optional - will use IBKR_FLEX_POSITIONS_QUERY_ID or IBKR_FLEX_TRADES_QUERY_ID from env if not provided
   queryType: 'positions' | 'trades';
 }
@@ -79,20 +97,22 @@ function getFlexApiConfig() {
 /**
  * Fetches Flex query results from IBKR Flex Web Service API
  * 
- * Uses environment variables for defaults:
- * - IBKR_FLEX_TOKEN (if not provided in config)
- * - IBKR_FLEX_POSITIONS_QUERY_ID or IBKR_FLEX_TRADES_QUERY_ID (if not provided in config)
- * - IBKR_FLEX_BASE_URL (default: https://gdcdyn.interactivebrokers.com/Universal/servlet)
- * - IBKR_FLEX_WAIT_MS (wait time before fetching, default: 3000ms)
+ * Token resolution order: per-config env var, IBKR_FLEX_TOKENS entry, legacy
+ * flexToken (database column), then IBKR_FLEX_TOKEN.
+ * Query id: config.queryId, else IBKR_FLEX_POSITIONS_QUERY_ID or IBKR_FLEX_TRADES_QUERY_ID.
+ * IBKR_FLEX_BASE_URL default: https://www.interactivebrokers.com/Universal/servlet
+ * IBKR_FLEX_WAIT_MS default: 3000ms
  * 
  * @param config Flex query configuration
  * @returns CSV content as string
  */
 export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQueryResult> {
   const apiConfig = getFlexApiConfig();
-  
-  // Resolve token and query ID from config or environment
-  const flexToken = config.flexToken || apiConfig.defaultToken;
+  const tokenResolution = resolveFlexToken({
+    configId: config.configId,
+    databaseToken: config.flexToken,
+  });
+  const flexToken = tokenResolution.token;
   let queryId = config.queryId;
   
   // If query ID not provided, use default from env based on query type
@@ -104,7 +124,7 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
 
   if (!flexToken) {
     throw new FlexApiError(
-      'FLEX_TOKEN is required. Provide in config or set IBKR_FLEX_TOKEN environment variable.'
+      'FLEX_TOKEN is required. Set IBKR_FLEX_TOKEN_<CONFIG_KEY> or IBKR_FLEX_TOKENS, keep the legacy flex_token column during migration, or set IBKR_FLEX_TOKEN.'
     );
   }
 
@@ -123,13 +143,25 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
   // Ensure base URL doesn't have trailing slash
   const baseUrl = apiConfig.baseUrl.replace(/\/$/, '');
   const sendRequestUrl = `${baseUrl}/FlexStatementService.SendRequest?t=${encodeURIComponent(flexToken)}&q=${encodeURIComponent(queryId)}&v=3`;
-  
-  console.log('Flex API request:', {
-    url: sendRequestUrl.replace(flexToken, '***REDACTED***'),
+  const secretMaterial: FlexSecretMaterial = {
+    tokens: [flexToken, config.flexToken, apiConfig.defaultToken],
+    queryIds: [queryId],
+  };
+  const scrub = (value: string) => redactFlexSecrets(value, secretMaterial);
+  const described = describeFlexTokenResolution(tokenResolution);
+  console.log(scrub(described.sourceLine));
+  for (const warning of described.warnings) {
+    console.warn(scrub(warning));
+  }
+
+  console.log('Flex API request:', flexRequestLogFields({
+    url: sendRequestUrl,
     baseUrl,
     queryId,
+    token: flexToken,
     waitMs: apiConfig.waitMs,
-  });
+    extraTokens: [config.flexToken, apiConfig.defaultToken],
+  }));
   
   try {
     // Step 1: Send request to generate the query
@@ -164,11 +196,11 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
           }
         : fetchError;
       
-      console.error('Flex API fetch error:', {
-        url: sendRequestUrl.replace(flexToken, '***REDACTED***'),
+      console.error('Flex API fetch error:', redactUnknown({
+        url: sendRequestUrl,
         baseUrl,
         error: errorDetails,
-      });
+      }, secretMaterial));
       
       // Provide more helpful error message
       let errorMsg = `Network error connecting to Flex API: ${fetchError instanceof Error ? fetchError.message : 'Unknown network error'}`;
@@ -192,24 +224,24 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
       }
       
       throw new FlexApiError(
-        errorMsg,
+        scrub(errorMsg),
         undefined,
-        JSON.stringify(errorDetails)
+        scrub(JSON.stringify(errorDetails))
       );
     }
 
     if (!requestResponse.ok) {
       const errorText = await requestResponse.text();
-      console.error('Flex API SendRequest HTTP error:', {
+      console.error('Flex API SendRequest HTTP error:', redactUnknown({
         status: requestResponse.status,
         statusText: requestResponse.statusText,
         headers: Object.fromEntries(requestResponse.headers.entries()),
         errorText: errorText.substring(0, 500),
-      });
+      }, secretMaterial));
       throw new FlexApiError(
-        `Flex API SendRequest failed: ${requestResponse.status} ${requestResponse.statusText}. ${errorText.substring(0, 200)}`,
+        scrub(`Flex API SendRequest failed: ${requestResponse.status} ${requestResponse.statusText}. ${errorText.substring(0, 200)}`),
         requestResponse.status,
-        errorText
+        scrub(errorText)
       );
     }
 
@@ -219,20 +251,20 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
     let getStatementUrl: string | null = null;
     
     // Log response for debugging
-    console.log('Flex SendRequest response:', {
+    console.log('Flex SendRequest response:', redactUnknown({
       status: requestResponse.status,
       contentType: requestResponse.headers.get('content-type'),
       responseLength: requestText.length,
       responsePreview: requestText.substring(0, 500),
-    });
+    }, secretMaterial));
     
     // Check for error in response first
     const errorMatch = requestText.match(/<ErrorMessage>([^<]+)<\/ErrorMessage>/i);
     if (errorMatch) {
       throw new FlexApiError(
-        `Flex API error: ${errorMatch[1]}`,
+        scrub(`Flex API error: ${errorMatch[1]}`),
         requestResponse.status,
-        requestText
+        scrub(requestText)
       );
     }
     
@@ -241,13 +273,13 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
     const refMatch = requestText.match(/<ReferenceCode>([^<]+)<\/ReferenceCode>/i);
     if (refMatch) {
       referenceNumber = refMatch[1].trim();
-      console.log('Extracted reference number:', referenceNumber);
+      console.log('Extracted reference number:', scrub(referenceNumber));
       
       // Extract URL from response - IBKR provides the exact URL to use for GetStatement
       const urlMatch = requestText.match(/<Url>([^<]+)<\/Url>/i);
       if (urlMatch) {
         getStatementUrl = urlMatch[1].trim();
-        console.log('Extracted GetStatement URL from response:', getStatementUrl.replace(flexToken, '***REDACTED***'));
+        console.log('Extracted GetStatement URL from response:', scrub(getStatementUrl));
       }
     } else {
       // If no reference code and no error, the response might be the CSV directly
@@ -293,8 +325,8 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
         console.log('Constructing GetStatement URL from base URL');
       }
       
-      console.log('Fetching statement with reference:', referenceNumber);
-      console.log('GetStatement URL:', finalGetStatementUrl.replace(flexToken, '***REDACTED***'));
+      console.log('Fetching statement with reference:', scrub(referenceNumber));
+      console.log('GetStatement URL:', scrub(finalGetStatementUrl));
       
       let csvResponse: Response;
       try {
@@ -328,7 +360,7 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
               'www.interactivebrokers.com'
             );
             
-            console.log('Trying fallback URL:', fallbackUrl.replace(flexToken, '***REDACTED***'));
+            console.log('Trying fallback URL:', scrub(fallbackUrl));
             
             // Try with fallback URL
             const fallbackController = new AbortController();
@@ -363,29 +395,29 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
             }
           : fetchError;
         
-        console.error('Flex API GetStatement fetch error:', {
-          url: finalGetStatementUrl.replace(flexToken, '***REDACTED***'),
+        console.error('Flex API GetStatement fetch error:', redactUnknown({
+          url: finalGetStatementUrl,
           error: errorDetails,
-        });
+        }, secretMaterial));
         
         throw new FlexApiError(
-          `Network error fetching Flex statement: ${fetchError instanceof Error ? fetchError.message : 'Unknown network error'}`,
+          scrub(`Network error fetching Flex statement: ${fetchError instanceof Error ? fetchError.message : 'Unknown network error'}`),
           undefined,
-          JSON.stringify(errorDetails)
+          scrub(JSON.stringify(errorDetails))
         );
       }
 
       if (!csvResponse.ok) {
         const errorText = await csvResponse.text();
-        console.error('GetStatement failed:', {
+        console.error('GetStatement failed:', redactUnknown({
           status: csvResponse.status,
           statusText: csvResponse.statusText,
           error: errorText.substring(0, 500),
-        });
+        }, secretMaterial));
         throw new FlexApiError(
-          `Flex API GetStatement failed: ${csvResponse.status} ${csvResponse.statusText}. ${errorText.substring(0, 200)}`,
+          scrub(`Flex API GetStatement failed: ${csvResponse.status} ${csvResponse.statusText}. ${errorText.substring(0, 200)}`),
           csvResponse.status,
-          errorText
+          scrub(errorText)
         );
       }
 
@@ -403,7 +435,7 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
         // Try GetStatement with original query ID (some endpoints work this way)
         const getStatementUrl = `${apiConfig.baseUrl}/FlexStatementService.GetStatement?t=${encodeURIComponent(flexToken)}&q=${encodeURIComponent(queryId)}&v=3`;
         
-        console.log('Trying GetStatement with query ID:', queryId);
+        console.log('Trying GetStatement with query ID:', scrub(queryId));
         
         let csvResponse: Response;
         try {
@@ -424,29 +456,29 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
               }
             : fetchError;
           
-          console.error('Flex API GetStatement fetch error:', {
-            url: getStatementUrl.replace(flexToken, '***REDACTED***'),
+          console.error('Flex API GetStatement fetch error:', redactUnknown({
+            url: getStatementUrl,
             error: errorDetails,
-          });
+          }, secretMaterial));
           
           throw new FlexApiError(
-            `Network error fetching Flex statement: ${fetchError instanceof Error ? fetchError.message : 'Unknown network error'}`,
+            scrub(`Network error fetching Flex statement: ${fetchError instanceof Error ? fetchError.message : 'Unknown network error'}`),
             undefined,
-            JSON.stringify(errorDetails)
+            scrub(JSON.stringify(errorDetails))
           );
         }
 
         if (!csvResponse.ok) {
           const errorText = await csvResponse.text();
-          console.error('GetStatement with query ID failed:', {
+          console.error('GetStatement with query ID failed:', redactUnknown({
             status: csvResponse.status,
             statusText: csvResponse.statusText,
             error: errorText.substring(0, 500),
-          });
+          }, secretMaterial));
           throw new FlexApiError(
-            `Flex API failed: ${csvResponse.status} ${csvResponse.statusText}. SendRequest response: ${requestText.substring(0, 200)}. GetStatement error: ${errorText.substring(0, 200)}`,
+            scrub(`Flex API failed: ${csvResponse.status} ${csvResponse.statusText}. SendRequest response: ${requestText.substring(0, 200)}. GetStatement error: ${errorText.substring(0, 200)}`),
             csvResponse.status,
-            errorText
+            scrub(errorText)
           );
         }
 
@@ -468,11 +500,15 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
     return { csv, contentType };
   } catch (error) {
     if (error instanceof FlexApiError) {
-      throw error;
+      throw new FlexApiError(
+        scrub(error.message),
+        error.statusCode,
+        error.response ? scrub(error.response) : undefined,
+      );
     }
 
     throw new FlexApiError(
-      `Failed to fetch Flex query: ${error instanceof Error ? error.message : 'Unknown error'}`
+      scrub(`Failed to fetch Flex query: ${error instanceof Error ? error.message : 'Unknown error'}`)
     );
   }
 }
@@ -485,11 +521,14 @@ export function validateFlexConfig(config: Partial<FlexQueryConfig>): { valid: b
   const errors: string[] = [];
   const apiConfig = getFlexApiConfig();
 
-  // Token is required (either in config or env)
-  if (!config.flexToken || config.flexToken.trim().length === 0) {
-    if (!apiConfig.defaultToken) {
-      errors.push('FLEX_TOKEN is required (provide in config or set IBKR_FLEX_TOKEN environment variable)');
-    }
+  const tokenResolution = resolveFlexToken({
+    configId: config.configId,
+    databaseToken: config.flexToken,
+  });
+  if (!tokenResolution.token) {
+    errors.push(
+      'FLEX_TOKEN is required. Set IBKR_FLEX_TOKEN_<CONFIG_KEY> or IBKR_FLEX_TOKENS, provide the legacy flex_token value, or set IBKR_FLEX_TOKEN.'
+    );
   }
 
   // Query ID is required (either in config or env based on query type)
