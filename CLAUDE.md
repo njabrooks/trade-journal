@@ -137,7 +137,7 @@ Entity detail pages use route-based tabs via `createEntityTabs()` (`src/lib/type
 
 ## Ingestion & Automation
 
-GitHub Actions (UTC): flex hourly 04–14 · massive 21:30 · hyperliquid/coinbase/kraken/deribit/solana every 4h (offsets :00/:15/:30/:45/:50) · crypto-prices 00:30+06:00 · economic calendar 06:00+14:00 · earnings 05:00 wd · finnhub 07:00 · SEC 07:00 · signal-day-synthesis 01:00 · evaluate-intel-items every 4h @ :10 · price-gap-check 08:00 · manual-snapshots 06:00. All have `workflow_dispatch`.
+GitHub Actions (UTC): flex :23 past hours 04–14 · flex daily health 15:47 weekdays · massive 21:30 · hyperliquid/coinbase/kraken/deribit/solana every 4h (offsets :00/:15/:30/:45/:50) · crypto-prices 00:30+06:00 · economic calendar 06:00+14:00 · earnings 05:00 wd · finnhub 07:00 · SEC 07:00 · signal-day-synthesis 01:00 · evaluate-intel-items every 4h @ :10 · price-gap-check 08:00 · manual-snapshots 06:00. All have `workflow_dispatch`.
 
 On-device launchd (wrappers in `scripts/cron/`; read [launchd/README.md](launchd/README.md) before adding jobs): `options-scanner` Mon–Fri 14:50 Europe/London · `collect-signal-data` daily 06:30 · `thesis-observe` daily 07:00 · `maintenance` twice daily 08:00/20:00. The observe/maintenance jobs run the Claude CLI headlessly — **an expired CLI login (`claude /login`) fails them silently with rc=1**. Every wrapper appends its outcome to `logs/cron-status.tsv`; `scripts/ops/check-cron-health.ts --nudge` (wired to SessionStart) surfaces failure streaks and stale jobs, and failures also fire a macOS notification.
 

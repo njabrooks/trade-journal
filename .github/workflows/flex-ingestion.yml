@@ -5,18 +5,10 @@ name: Flex Ingestion
 
 on:
   schedule:
-    # Run hourly from 4 AM to 2 PM UTC (cover US market hours with buffer)
-    - cron: '0 4 * * *'
-    - cron: '0 5 * * *'
-    - cron: '0 6 * * *'
-    - cron: '0 7 * * *'
-    - cron: '0 8 * * *'
-    - cron: '0 9 * * *'
-    - cron: '0 10 * * *'
-    - cron: '0 11 * * *'
-    - cron: '0 12 * * *'
-    - cron: '0 13 * * *'
-    - cron: '0 14 * * *'
+    # Flex will generate the completed session in the hours before the US cash
+    # open (14:30 UTC). Minute 23 stays off the :00 queue that was starting
+    # these runs 10+ hours late. Same 04–14 UTC hour window as before.
+    - cron: '23 4-14 * * *'
   workflow_dispatch: # Manual trigger for testing
 
 jobs:
