@@ -1,22 +1,25 @@
 /**
- * Verify that every active IBKR Flex position configuration has produced one
- * successful daily account capture. Flex's polling attempts are intentionally
- * not required to succeed individually; this is the end-of-window assertion.
+ * Verify that every active IBKR Flex position configuration has a stored
+ * statement at least as new as the previous NYSE session.
+ *
+ * The expected date is a function of the New York trading calendar and the
+ * 15:00 UTC checkpoint, so a run that starts after UTC midnight reports the
+ * same result as the run that was due the previous afternoon.
  */
 
 import { db, closeDb } from './lib/db.js';
 import { and, eq, inArray } from 'drizzle-orm';
 import { accounts, flexQueryConfigs } from '../src/db/schema.js';
-import { getDailyFlexPositionCoverage } from '../src/lib/ingestion/flex/dailyHealth.js';
+import {
+  flexStatementGapMessage,
+  getLatestFlexStatementDates,
+  hasFreshFlexStatement,
+} from '../src/lib/ingestion/flex/dailyHealth.js';
+import { expectedFlexStatementDate } from '../src/lib/ingestion/flex/statementDate.js';
 
 async function main() {
   const now = new Date();
-  const day = now.getUTCDay();
-  if (day === 0 || day === 6) {
-    console.log('IBKR Flex daily health check skipped on the weekend.');
-    await closeDb();
-    return;
-  }
+  const expectedDate = expectedFlexStatementDate(now);
 
   const configs = await db
     .select({ accountId: flexQueryConfigs.accountId })
@@ -30,25 +33,34 @@ async function main() {
     return;
   }
 
-  const covered = await getDailyFlexPositionCoverage(db, accountIds, now);
+  const latestByAccount = await getLatestFlexStatementDates(db, accountIds);
   const accountRows = await db
-    .select({ id: accounts.id, label: accounts.label, brokerAccountId: accounts.brokerAccountId })
+    .select({ id: accounts.id, label: accounts.label })
     .from(accounts)
     .where(inArray(accounts.id, accountIds));
   const accountById = new Map(accountRows.map((account) => [account.id, account]));
-  const missing = accountIds.filter((accountId) => !covered.has(accountId));
+  const missing = accountIds.filter(
+    (accountId) => !hasFreshFlexStatement(latestByAccount.get(accountId) ?? null, expectedDate),
+  );
 
-  console.log(`IBKR Flex daily coverage: ${accountIds.length - missing.length}/${accountIds.length} account(s)`);
+  console.log(
+    `IBKR Flex statement coverage: ${accountIds.length - missing.length}/${accountIds.length} account(s); expected statement date >= ${expectedDate}`,
+  );
   if (missing.length > 0) {
     for (const accountId of missing) {
-      const account = accountById.get(accountId);
-      console.log(`::error::No successful Flex position capture today for ${account?.label || account?.brokerAccountId || accountId}`);
+      const label = accountById.get(accountId)?.label || accountId;
+      const message = flexStatementGapMessage(
+        label,
+        latestByAccount.get(accountId) ?? null,
+        expectedDate,
+      );
+      console.log(`::error::${message}`);
     }
     await closeDb();
     process.exit(1);
   }
 
-  console.log('✅ Every active IBKR Flex account has a successful daily position capture.');
+  console.log(`Every active IBKR Flex account has a statement dated ${expectedDate} or later.`);
   await closeDb();
 }
 

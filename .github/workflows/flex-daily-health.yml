@@ -6,7 +6,11 @@ name: Flex Daily Health
 
 on:
   schedule:
-    - cron: '0 15 * * 1-5'
+    # After the 04:23–14:23 UTC ingestion window. Minute 47 avoids the
+    # :00/:15/:30/:45 marks. 15:47 UTC is still morning in New York, and it is
+    # past the 15:00 UTC checkpoint the checker uses, so an on-time run asserts
+    # the previous NYSE session. Keep this at hour 15 or later.
+    - cron: '47 15 * * 1-5'
   workflow_dispatch:
 
 jobs:
