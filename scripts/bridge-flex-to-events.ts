@@ -335,7 +335,7 @@ async function persistEvents(
           importBatchId,
           linkedEventId: null, // Nulled: FK constraint fails when referenced trade was deduplicated
           rawData: event.rawData ?? {},
-          metadata: event.metadata ?? null,
+          metadata: { ...event.metadata, ingestionTransport: 'flex' },
         };
       });
 
@@ -376,6 +376,7 @@ async function getCombinedReportCutoff(userId: string): Promise<Date | null> {
     FROM events
     WHERE user_id = ${userId}
       AND source IN ('ibkr_trade', 'ibkr_sof')
+      AND COALESCE(metadata->>'ingestionTransport', '') <> 'flex'
       AND deleted_at IS NULL
   `) as unknown as Array<{ max_ts: string | null }>;
 
@@ -587,6 +588,7 @@ async function runCsvMode(csvDir: string, args: CliArgs): Promise<void> {
       for (const d of result.errorDetails) {
         console.error(`    ${d.key}: ${d.error}`);
       }
+      throw new Error(`Flex event bridge failed to persist ${result.errors} event(s)`);
     }
     console.log();
   }

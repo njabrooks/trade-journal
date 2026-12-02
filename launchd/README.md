@@ -9,6 +9,7 @@ directory and follow the same conventions.
 
 | Job | Schedule (Europe/London) | Wrapper | What it does |
 |---|---|---|---|
+| `com.trade-journal.flex-ingestion` | Every 15 min; polls from 04:00 until captured; alerts after 16:00 | `flex-ingestion.sh` | Captures each daily IBKR report once, resumes interrupted imports, bridges events and updates prices |
 | `com.trade-journal.options-scanner` | 14:50 Mon–Fri | `options-scanner.sh` | Daily 50-ticker vol-curve scan (= 09:50 NYC) |
 | `com.trade-journal.maintenance` | 08:00 + 20:00 | `maintenance.sh` | `/maintenance` belief loop — **spawns headless `claude`** |
 | `com.trade-journal.collect-signal-data` | 06:30 | `collect-signal-data.sh` | Quantitative signal collectors (deterministic tsx, **no Claude**) — docs/v2/14 §8 |
