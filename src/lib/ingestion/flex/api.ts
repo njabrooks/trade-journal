@@ -2,7 +2,7 @@
  * IBKR Flex Web Service API Client
  * 
  * Handles fetching Flex query results from IBKR Flex Web Service API
- * Documentation: https://www.interactivebrokers.com/en/index.php?f=16457
+ * Documentation: https://www.interactivebrokers.com/docs/web-api/flex-web-service/using-flex-web-service/generate-the-report
  * 
  * Token resolution (see flexCredentials.ts):
  * - IBKR_FLEX_TOKEN_<CONFIG_KEY>: per-config token. CONFIG_KEY is ID_ plus the
@@ -14,7 +14,7 @@
  * Other environment variables:
  * - IBKR_FLEX_POSITIONS_QUERY_ID: Default positions query ID
  * - IBKR_FLEX_TRADES_QUERY_ID: Default trades query ID
- * - IBKR_FLEX_BASE_URL: Base URL for Flex API (default: https://www.interactivebrokers.com/Universal/servlet)
+ * - IBKR_FLEX_BASE_URL: optional endpoint override; known legacy IBKR URLs are migrated automatically
  * - IBKR_FLEX_WAIT_MS: Wait time in ms before fetching results (default: 3000)
  */
 
@@ -48,29 +48,43 @@ export class FlexApiError extends Error {
   }
 }
 
+const FLEX_BASE_URL = 'https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService';
+// Pace both generation and retrieval conservatively within IBKR's per-token
+// limit (1 request/second and 10/minute), even when errors return immediately.
+// Queue concurrent callers and measure from actual wake-up time, so delayed
+// timers cannot release several requests together after a busy ingestion step.
+const pacingByToken = new Map<string, { nextRequestAt: number; queue: Promise<void> }>();
+function paceFlexRequest(token: string): Promise<void> {
+  let pacing = pacingByToken.get(token);
+  if (!pacing) {
+    pacing = { nextRequestAt: 0, queue: Promise.resolve() };
+    pacingByToken.set(token, pacing);
+  }
+  const state = pacing;
+  state.queue = state.queue.then(async () => {
+    const waitMs = state.nextRequestAt - Date.now();
+    if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
+    state.nextRequestAt = Date.now() + 6100;
+  });
+  return state.queue;
+}
+
+function resolveBaseUrl(configured?: string): string {
+  if (!configured?.trim()) return FLEX_BASE_URL;
+  const url = new URL(configured.trim());
+  const knownHost = ['www.interactivebrokers.com', 'gdcdyn.interactivebrokers.com', 'ndcdyn.interactivebrokers.com'].includes(url.hostname);
+  const path = url.pathname.replace(/\/$/, '');
+  if (knownHost && ['/Universal/servlet', '/AccountManagement/FlexWebService'].includes(path)) {
+    return FLEX_BASE_URL;
+  }
+  return url.toString().replace(/\/$/, '');
+}
+
 /**
  * Gets Flex API configuration from environment variables
  */
 function getFlexApiConfig() {
-  let baseUrl = process.env.IBKR_FLEX_BASE_URL;
-  
-  // If not set, try common IBKR Flex endpoints
-  if (!baseUrl) {
-    // Common IBKR Flex Web Service endpoints:
-    // 1. https://www.interactivebrokers.com/Universal/servlet (most common)
-    // 2. https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService
-    // 3. https://gdcdyn.interactivebrokers.com/Universal/servlet (may not exist)
-    baseUrl = 'https://www.interactivebrokers.com/Universal/servlet';
-    console.warn('IBKR_FLEX_BASE_URL not set, using default:', baseUrl);
-  }
-  
-  // Ensure base URL doesn't have trailing slash
-  baseUrl = baseUrl.replace(/\/$/, '');
-  
-  // Validate base URL format
-  if (!baseUrl.startsWith('http://') && !baseUrl.startsWith('https://')) {
-    console.warn(`IBKR_FLEX_BASE_URL should start with http:// or https://, got: ${baseUrl}`);
-  }
+  const baseUrl = resolveBaseUrl(process.env.IBKR_FLEX_BASE_URL);
   
   const waitMs = parseInt(process.env.IBKR_FLEX_WAIT_MS || '3000', 10);
   const defaultToken = process.env.IBKR_FLEX_TOKEN;
@@ -100,7 +114,7 @@ function getFlexApiConfig() {
  * Token resolution order: per-config env var, IBKR_FLEX_TOKENS entry, legacy
  * flexToken (database column), then IBKR_FLEX_TOKEN.
  * Query id: config.queryId, else IBKR_FLEX_POSITIONS_QUERY_ID or IBKR_FLEX_TRADES_QUERY_ID.
- * IBKR_FLEX_BASE_URL default: https://www.interactivebrokers.com/Universal/servlet
+ * IBKR_FLEX_BASE_URL default: https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService
  * IBKR_FLEX_WAIT_MS default: 3000ms
  * 
  * @param config Flex query configuration
@@ -142,7 +156,7 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
   
   // Ensure base URL doesn't have trailing slash
   const baseUrl = apiConfig.baseUrl.replace(/\/$/, '');
-  const sendRequestUrl = `${baseUrl}/FlexStatementService.SendRequest?t=${encodeURIComponent(flexToken)}&q=${encodeURIComponent(queryId)}&v=3`;
+  const sendRequestUrl = `${baseUrl}/SendRequest?t=${encodeURIComponent(flexToken)}&q=${encodeURIComponent(queryId)}&v=3`;
   const secretMaterial: FlexSecretMaterial = {
     tokens: [flexToken, config.flexToken, apiConfig.defaultToken],
     queryIds: [queryId],
@@ -167,6 +181,7 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
     // Step 1: Send request to generate the query
     let requestResponse: Response;
     try {
+      await paceFlexRequest(flexToken);
       // Create AbortController for timeout (AbortSignal.timeout may not be available in all Node versions)
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
@@ -211,13 +226,13 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
           errorMsg = `SSL/TLS error connecting to Flex API: ${fetchError.message}. Check if the base URL uses HTTPS correctly.`;
         } else if (fetchError.message.includes('ENOTFOUND') || fetchError.message.includes('getaddrinfo')) {
           // Extract hostname from error cause if available
-          const hostname = (fetchError.cause as any)?.hostname || new URL(baseUrl).hostname;
+          const hostname = (fetchError.cause as { hostname?: string } | undefined)?.hostname || new URL(baseUrl).hostname;
           errorMsg = `DNS error: Cannot resolve hostname "${hostname}". This could mean:\n` +
             `1. The hostname is incorrect - check IBKR_FLEX_BASE_URL in your .env.local\n` +
             `2. You're offline or have DNS issues\n` +
             `3. The correct IBKR Flex endpoint might be different\n\n` +
             `Current base URL: ${baseUrl}\n` +
-            `Try: https://www.interactivebrokers.com/Universal/servlet (without "gdcdyn" subdomain)`;
+            `Documented endpoint: ${FLEX_BASE_URL}`;
         } else if (fetchError.message.includes('ECONNREFUSED')) {
           errorMsg = `Connection refused to ${baseUrl}. Check if the URL is correct.`;
         }
@@ -245,10 +260,9 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
       );
     }
 
-    // Parse response to get reference number and URL (if returned)
+    // Parse the generation reference; the returned Url is deliberately ignored.
     const requestText = await requestResponse.text();
     let referenceNumber: string | null = null;
-    let getStatementUrl: string | null = null;
     
     // Log response for debugging
     console.log('Flex SendRequest response:', redactUnknown({
@@ -275,12 +289,8 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
       referenceNumber = refMatch[1].trim();
       console.log('Extracted reference number:', scrub(referenceNumber));
       
-      // Extract URL from response - IBKR provides the exact URL to use for GetStatement
-      const urlMatch = requestText.match(/<Url>([^<]+)<\/Url>/i);
-      if (urlMatch) {
-        getStatementUrl = urlMatch[1].trim();
-        console.log('Extracted GetStatement URL from response:', scrub(getStatementUrl));
-      }
+      // IBKR's current documentation says to ignore the returned Url, which
+      // can still refer to the failing legacy service.
     } else {
       // If no reference code and no error, the response might be the CSV directly
       console.warn('No ReferenceCode found in response, trying to use response as CSV');
@@ -296,40 +306,14 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
     let contentType: string;
     
     if (referenceNumber) {
-      // Use the URL from IBKR response if provided, but replace gdcdyn with www if needed
-      // (gdcdyn doesn't resolve, but www.interactivebrokers.com works)
-      let finalGetStatementUrl: string;
-      if (getStatementUrl) {
-        // URL from response might point to gdcdyn which doesn't resolve
-        // Replace it with the working base URL hostname
-        let workingUrl = getStatementUrl;
-        if (getStatementUrl.includes('gdcdyn.interactivebrokers.com')) {
-          // Replace gdcdyn with www (or use the base URL we know works)
-          const urlObj = new URL(getStatementUrl);
-          const baseUrlObj = new URL(baseUrl);
-          urlObj.hostname = baseUrlObj.hostname; // Use hostname from working base URL
-          workingUrl = urlObj.toString();
-          console.log('Replaced gdcdyn hostname with working base URL hostname');
-        }
-        
-        // Add token and reference parameters
-        const urlObj = new URL(workingUrl);
-        urlObj.searchParams.set('t', flexToken);
-        urlObj.searchParams.set('q', referenceNumber);
-        urlObj.searchParams.set('v', '3');
-        finalGetStatementUrl = urlObj.toString();
-        console.log('Using GetStatement URL (with working hostname)');
-      } else {
-        // Fallback: construct URL using base URL
-        finalGetStatementUrl = `${baseUrl}/FlexStatementService.GetStatement?t=${encodeURIComponent(flexToken)}&q=${encodeURIComponent(referenceNumber)}&v=3`;
-        console.log('Constructing GetStatement URL from base URL');
-      }
+      const finalGetStatementUrl = `${baseUrl}/GetStatement?t=${encodeURIComponent(flexToken)}&q=${encodeURIComponent(referenceNumber)}&v=3`;
       
       console.log('Fetching statement with reference:', scrub(referenceNumber));
       console.log('GetStatement URL:', scrub(finalGetStatementUrl));
       
       let csvResponse: Response;
       try {
+        await paceFlexRequest(flexToken);
         // Create AbortController for timeout
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 30000);
@@ -346,45 +330,7 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
           clearTimeout(timeoutId);
         } catch (fetchError) {
           clearTimeout(timeoutId);
-          
-          // If DNS error and URL contains gdcdyn, try fallback to www.interactivebrokers.com
-          if (fetchError instanceof Error && 
-              (fetchError.message.includes('ENOTFOUND') || 
-               fetchError.message.includes('getaddrinfo')) &&
-              finalGetStatementUrl.includes('gdcdyn.interactivebrokers.com')) {
-            console.warn('gdcdyn hostname failed, trying fallback to www.interactivebrokers.com');
-            
-            // Replace gdcdyn with www while keeping the same path and parameters
-            const fallbackUrl = finalGetStatementUrl.replace(
-              'gdcdyn.interactivebrokers.com',
-              'www.interactivebrokers.com'
-            );
-            
-            console.log('Trying fallback URL:', scrub(fallbackUrl));
-            
-            // Try with fallback URL
-            const fallbackController = new AbortController();
-            const fallbackTimeoutId = setTimeout(() => fallbackController.abort(), 30000);
-            
-            try {
-              csvResponse = await fetch(fallbackUrl, {
-                method: 'GET',
-                headers: {
-                  'Accept': 'text/csv, application/csv, */*',
-                  'User-Agent': 'TradeJournal/1.0',
-                },
-                signal: fallbackController.signal,
-              });
-              clearTimeout(fallbackTimeoutId);
-              console.log('Fallback URL succeeded!');
-            } catch (fallbackError) {
-              clearTimeout(fallbackTimeoutId);
-              // If fallback also fails, throw original error
-              throw fetchError;
-            }
-          } else {
-            throw fetchError;
-          }
+          throw fetchError;
         }
       } catch (fetchError) {
         const errorDetails = fetchError instanceof Error 
@@ -432,58 +378,7 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
         csv = requestText;
         contentType = 'text/csv';
       } else {
-        // Try GetStatement with original query ID (some endpoints work this way)
-        const getStatementUrl = `${apiConfig.baseUrl}/FlexStatementService.GetStatement?t=${encodeURIComponent(flexToken)}&q=${encodeURIComponent(queryId)}&v=3`;
-        
-        console.log('Trying GetStatement with query ID:', scrub(queryId));
-        
-        let csvResponse: Response;
-        try {
-          csvResponse = await fetch(getStatementUrl, {
-            method: 'GET',
-            headers: {
-              'Accept': 'text/csv, application/csv, */*',
-              'User-Agent': 'TradeJournal/1.0',
-            },
-            signal: AbortSignal.timeout(30000), // 30 second timeout
-          });
-        } catch (fetchError) {
-          const errorDetails = fetchError instanceof Error 
-            ? {
-                name: fetchError.name,
-                message: fetchError.message,
-                cause: fetchError.cause,
-              }
-            : fetchError;
-          
-          console.error('Flex API GetStatement fetch error:', redactUnknown({
-            url: getStatementUrl,
-            error: errorDetails,
-          }, secretMaterial));
-          
-          throw new FlexApiError(
-            scrub(`Network error fetching Flex statement: ${fetchError instanceof Error ? fetchError.message : 'Unknown network error'}`),
-            undefined,
-            scrub(JSON.stringify(errorDetails))
-          );
-        }
-
-        if (!csvResponse.ok) {
-          const errorText = await csvResponse.text();
-          console.error('GetStatement with query ID failed:', redactUnknown({
-            status: csvResponse.status,
-            statusText: csvResponse.statusText,
-            error: errorText.substring(0, 500),
-          }, secretMaterial));
-          throw new FlexApiError(
-            scrub(`Flex API failed: ${csvResponse.status} ${csvResponse.statusText}. SendRequest response: ${requestText.substring(0, 200)}. GetStatement error: ${errorText.substring(0, 200)}`),
-            csvResponse.status,
-            scrub(errorText)
-          );
-        }
-
-        contentType = csvResponse.headers.get('content-type') || 'text/csv';
-        csv = await csvResponse.text();
+        throw new FlexApiError('Flex SendRequest returned neither a reference code nor CSV data');
       }
     }
 
@@ -492,9 +387,12 @@ export async function fetchFlexQuery(config: FlexQueryConfig): Promise<FlexQuery
       throw new FlexApiError('Empty response from Flex API');
     }
 
-    // Check if response is an error message (IBKR sometimes returns HTML error pages)
-    if (csv.includes('<html>') || csv.toLowerCase().includes('error') || csv.toLowerCase().includes('invalid')) {
-      throw new FlexApiError('Flex API returned an error page instead of CSV data', undefined, csv);
+    const retrievalError = csv.match(/<ErrorMessage>([^<]+)<\/ErrorMessage>/i);
+    if (retrievalError) {
+      throw new FlexApiError(`Flex API error: ${retrievalError[1]}`, undefined, csv);
+    }
+    if (!/^\s*"?HEADER"?\s*,/m.test(csv)) {
+      throw new FlexApiError('Flex API returned non-CSV data instead of a report');
     }
 
     return { csv, contentType };
