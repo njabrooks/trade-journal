@@ -24,8 +24,9 @@ Downloaded CSVs are retained for recovery and inspection. A failed import reuses
 its saved report. A failed event bridge or price update retries that step without
 repeating successful imports. A changed query configuration invalidates its capture.
 
-The wrapper holds an OS advisory lock for the entire pipeline. A crash releases
-the lock automatically. A 45-minute timeout terminates the whole process group.
+The wrapper and capture process share an OS advisory lock for the entire pipeline.
+The capture retains it if the wrapper crashes; the OS releases it when the capture
+processes exit. A 45-minute timeout terminates the whole process group.
 Outcomes are recorded in `logs/cron-status.tsv` and details in
 `logs/flex-ingestion.log`. The job does not pull Git or change branches while running.
 
