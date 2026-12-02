@@ -14,7 +14,7 @@ import 'dotenv/config';
 import { config } from 'dotenv';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 
 // Also load .env.local explicitly (dotenv/config only loads .env by default)
 const __filename = fileURLToPath(import.meta.url);
@@ -87,7 +87,7 @@ async function processFlexQuery(
     } else {
       const result = await processTradesCsv(csv);
       return {
-        success: true,
+        success: result.validationErrors + result.normalizationErrors + result.insertErrors === 0,
         summary: {
           inserted: result.inserted,
           skipped: result.skipped,
@@ -112,6 +112,7 @@ async function runIngestionForConfig(
   configId: string,
   saveCsvDir: string | undefined,
   dailyPositionCoverage: Set<string>,
+  inputCsv?: string,
 ): Promise<IngestionResult> {
   const config = await db
     .select()
@@ -137,9 +138,9 @@ async function runIngestionForConfig(
   }
 
   try {
-    console.log(`[${flexConfig.queryName}] Fetching Flex query...`);
+    console.log(`[${flexConfig.queryName}] ${inputCsv ? 'Importing saved report' : 'Fetching Flex query'}...`);
     
-    const result = await fetchFlexQuery({
+    const result = inputCsv ? { csv: readFileSync(inputCsv, 'utf-8') } : await fetchFlexQuery({
       configId: flexConfig.id,
       flexToken: flexConfig.flexToken || undefined,
       queryId: flexConfig.queryId || undefined,
@@ -208,7 +209,9 @@ async function runIngestionForConfig(
     });
 
     const dailyPositionCaptured = dailyPositionCoverage.has(flexConfig.accountId);
-    const disposition = classifyFlexFailure(errorMessage, dailyPositionCaptured);
+    // Saved reports have already passed publication checks. Their processing
+    // errors must remain failures so local checkpoints cannot mark them complete.
+    const disposition = inputCsv ? 'failed' : classifyFlexFailure(errorMessage, dailyPositionCaptured);
     const icon = disposition === 'expected' ? '◐' : '❌';
     console.error(`[${flexConfig.queryName}] ${icon} ${disposition}:`, errorMessage);
 
@@ -239,6 +242,11 @@ async function main() {
   const configId = configIdIndex >= 0 ? args[configIdIndex + 1] : null;
   const saveCsvIndex = args.indexOf('--save-csv');
   const saveCsvDir = saveCsvIndex >= 0 ? args[saveCsvIndex + 1] : undefined;
+  const inputCsvIndex = args.indexOf('--input-csv');
+  const inputCsv = inputCsvIndex >= 0 ? args[inputCsvIndex + 1] : undefined;
+  if (inputCsvIndex >= 0 && (!configId || !inputCsv)) {
+    throw new Error('--input-csv requires a path and --config-id');
+  }
 
   console.log('🚀 Starting Flex ingestion...\n');
 
@@ -283,7 +291,7 @@ async function main() {
         db,
         configRow[0] ? [configRow[0].accountId] : [],
       );
-      const result = await runIngestionForConfig(configId, saveCsvDir, dailyPositionCoverage);
+      const result = await runIngestionForConfig(configId, saveCsvDir, dailyPositionCoverage, inputCsv);
       results.push(result);
     } else {
       console.log('Running for all active configs...\n');

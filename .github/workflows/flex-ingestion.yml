@@ -1,14 +1,8 @@
 name: Flex Ingestion
 
-# Runs on remote Supabase via GitHub Actions
-# Local Mac Mini launchd jobs should be disabled when this is active
+# Manual backup. Daily polling runs on the Home Hub with durable checkpoints.
 
 on:
-  schedule:
-    # Flex will generate the completed session in the hours before the US cash
-    # open (14:30 UTC). Minute 23 stays off the :00 queue that was starting
-    # these runs 10+ hours late. Same 04–14 UTC hour window as before.
-    - cron: '23 4-14 * * *'
   workflow_dispatch: # Manual trigger for testing
 
 jobs:

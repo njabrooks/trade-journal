@@ -22,6 +22,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
 
 PLISTS=(
+    "com.trade-journal.flex-ingestion.plist"
     "com.trade-journal.options-scanner.plist"
     "com.trade-journal.maintenance.plist"
     "com.trade-journal.collect-signal-data.plist"

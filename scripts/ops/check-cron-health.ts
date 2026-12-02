@@ -42,6 +42,7 @@ function ibGatewayUp(): Promise<boolean> {
 
 // Max hours between runs before a job counts as stale (≈2× cadence, weekend-tolerant).
 const EXPECTED_INTERVAL_HOURS: Record<string, number> = {
+  'flex-ingestion': 2, // 15-minute checks; an import can hold the lock up to 45 min
   'thesis-observe': 48, // daily 07:00
   maintenance: 24, // twice daily 08:00/20:00
   'collect-signal-data': 48, // daily 06:30
