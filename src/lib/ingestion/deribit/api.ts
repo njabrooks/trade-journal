@@ -308,7 +308,7 @@ export async function fetchAccountSummary(
  * Fetch account summaries across all supported currencies.
  * Skips currencies that return errors (not all accounts have all currencies).
  */
-export async function fetchAllAccountSummaries(): Promise<DeribitAccountSummary[]> {
+export async function fetchAllAccountSummaries(strict = false): Promise<DeribitAccountSummary[]> {
   const summaries: DeribitAccountSummary[] = [];
 
   for (const currency of SUPPORTED_CURRENCIES) {
@@ -316,6 +316,7 @@ export async function fetchAllAccountSummaries(): Promise<DeribitAccountSummary[
       const summary = await fetchAccountSummary(currency);
       summaries.push(summary);
     } catch (error) {
+      if (strict) throw error;
       // Some currencies may not be enabled on the account
       console.warn(`[Deribit] Could not fetch account summary for ${currency}: ${error}`);
     }
@@ -342,7 +343,7 @@ export async function fetchIndexPrice(
  * Fetch index prices for all supported currencies.
  * Returns a map of currency → USD price.
  */
-export async function fetchAllIndexPrices(): Promise<Map<string, number>> {
+export async function fetchAllIndexPrices(strict = false): Promise<Map<string, number>> {
   const prices = new Map<string, number>();
 
   // Index name format: {currency}_usd (lowercase)
@@ -357,6 +358,7 @@ export async function fetchAllIndexPrices(): Promise<Map<string, number>> {
       const price = await fetchIndexPrice(indexName);
       prices.set(currency, price);
     } catch (error) {
+      if (strict) throw error;
       console.warn(`[Deribit] Could not fetch index price for ${currency}: ${error}`);
     }
   }
