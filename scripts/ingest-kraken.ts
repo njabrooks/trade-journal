@@ -12,6 +12,7 @@
  */
 
 import { db, closeDb, schema } from './lib/db.js';
+import { recordSnapshotCapture } from './lib/snapshot-capture.js';
 import { eq, and, ne, sql } from 'drizzle-orm';
 
 // Kraken API functions
@@ -186,6 +187,7 @@ async function ingestAccount(
 
       // ── Step 2: Fetch balances (spot positions) ─────────────────
       console.log(`\n${tag} Fetching balances...`);
+      const capturedAt = new Date();
       const balances = await fetchBalance(config);
       const balanceEntries = Object.entries(balances).filter(
         ([_, v]) => parseFloat(v) > 0
@@ -223,12 +225,8 @@ async function ingestAccount(
 
       let tickerPrices: Record<string, string> = {};
       if (pairsForTicker.length > 0) {
-        try {
-          tickerPrices = await fetchTickerPrices(pairsForTicker);
-          console.log(`${tag} Fetched ticker prices for ${Object.keys(tickerPrices).length} pairs`);
-        } catch (error) {
-          console.warn(`${tag} Failed to fetch ticker prices, positions will have null notional:`, error);
-        }
+        tickerPrices = await fetchTickerPrices(pairsForTicker);
+        console.log(`${tag} Fetched ticker prices for ${Object.keys(tickerPrices).length} pairs`);
       }
 
       const spotPositions = normalizeKrakenBalances(balances, tickerPrices, accountId, snapshotDate);
@@ -236,20 +234,14 @@ async function ingestAccount(
 
       // ── Step 2b: Extract cash balances ──────────────────────
       const cashInputs = extractKrakenCashBalances(balances, accountId, snapshotDate);
-      const cashInserted = await upsertCashBalances(cashInputs);
+      const cashInserted = await upsertCashBalances(cashInputs, { accountId, snapshotDate, source: 'kraken' });
       console.log(`${tag} Cash balances: ${cashInserted} inserted (${cashInputs.map(c => `${c.currency}: ${c.balanceUsd ? '$' + parseFloat(c.balanceUsd).toFixed(0) : c.balance + ' ' + c.currency}`).join(', ') || 'none'})`);
 
       // ── Step 3: Fetch open margin positions ─────────────────────
       console.log(`\n${tag} Fetching open margin positions...`);
-      let marginPositions: ReturnType<typeof normalizeKrakenOpenPositions> = [];
-      try {
-        const openPositions = await fetchOpenPositions(config);
-        marginPositions = normalizeKrakenOpenPositions(openPositions, accountId, snapshotDate);
-        console.log(`${tag} Margin positions: ${marginPositions.length} open`);
-      } catch (error) {
-        // OpenPositions may fail if margin trading not enabled
-        console.warn(`${tag} Could not fetch open positions (margin may not be enabled):`, error);
-      }
+      const openPositions = await fetchOpenPositions(config);
+      const marginPositions = normalizeKrakenOpenPositions(openPositions, accountId, snapshotDate);
+      console.log(`${tag} Margin positions: ${marginPositions.length} open`);
 
       // Combine all positions
       const allPositions = [...spotPositions, ...marginPositions];
@@ -340,6 +332,7 @@ async function ingestAccount(
         console.log(`${tag} Signals: ${triggered.length} triggered`);
       }
 
+      await recordSnapshotCapture(accountId, snapshotDate, capturedAt, allPositions.length === 0 && cashInputs.length === 0);
       return {
         tradesInserted,
         tradesSkipped,
@@ -379,6 +372,7 @@ async function main() {
     console.log(`[Kraken] Mode: Full backfill (--full flag)`);
   }
 
+  const failed: string[] = [];
   for (const acct of accountsToIngest) {
     try {
       const config = getKrakenConfig(acct.envSuffix);
@@ -386,10 +380,12 @@ async function main() {
       console.log(`\n[Kraken:${acct.owner}] Complete!`);
     } catch (error) {
       console.error(`[Kraken:${acct.owner}] Fatal error:`, error);
+      failed.push(acct.owner);
       // Continue to next account instead of aborting entirely
     }
   }
 
+  if (failed.length) throw new Error(`Kraken capture failed for: ${failed.join(', ')}`);
   console.log('\n[Kraken] All accounts complete!');
 }
 

@@ -1,9 +1,7 @@
 name: Solana Ingestion
 
 on:
-  schedule:
-    # Every 4 hours at :50 past the hour (offset from HL at :00, CBP at :15, Kraken at :30, Deribit at :45)
-    - cron: '50 */4 * * *'
+  # Scheduled ingestion runs on the Home Hub; retain a manual cloud backup.
   workflow_dispatch: # Manual trigger
 
 jobs:

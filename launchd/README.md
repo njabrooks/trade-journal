@@ -10,6 +10,7 @@ directory and follow the same conventions.
 | Job | Schedule (Europe/London) | Wrapper | What it does |
 |---|---|---|---|
 | `com.trade-journal.flex-ingestion` | Every 15 min; polls from 04:00 until captured; alerts after 16:00 | `flex-ingestion.sh` | Captures each daily IBKR report once, resumes interrupted imports, bridges events and updates prices |
+| `com.trade-journal.portfolio-snapshots` | Every 15 min; live APIs refresh when 4h old; book values once daily after 06:00 | `portfolio-snapshots.sh` | Refreshes HyperLiquid, Coinbase Prime, Kraken, Deribit, Solana, property and FTX; retries failed accounts independently |
 | `com.trade-journal.options-scanner` | 14:50 Mon–Fri | `options-scanner.sh` | Daily 50-ticker vol-curve scan (= 09:50 NYC) |
 | `com.trade-journal.maintenance` | 08:00 + 20:00 | `maintenance.sh` | `/maintenance` belief loop — **spawns headless `claude`** |
 | `com.trade-journal.collect-signal-data` | 06:30 | `collect-signal-data.sh` | Quantitative signal collectors (deterministic tsx, **no Claude**) — docs/v2/14 §8 |
@@ -34,6 +35,12 @@ cron was being delayed 1.5–3 h on every fire and skipped on busy days, while
 the same workflow file ran reliably on the Mac Mini in ~8 min. See
 [`docs/features/260420-options-scanner-status.md`](../docs/features/260420-options-scanner-status.md)
 Resolved items / 2026-05-18 for the full diagnosis.
+
+Portfolio ingestion also runs locally after repeated missed cloud schedule slots.
+Its six GitHub ingestion workflows remain available for manual recovery. A separate
+cloud workflow checks source freshness every four hours without contacting the
+exchanges, so a stopped Home Hub cannot suppress that check. See
+[`docs/features/portfolio-snapshots-home-hub.md`](../docs/features/portfolio-snapshots-home-hub.md).
 
 ## File convention (READ THIS BEFORE ADDING A NEW JOB)
 

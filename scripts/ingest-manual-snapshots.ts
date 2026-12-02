@@ -10,6 +10,8 @@
  */
 
 import { db, closeDb, schema } from './lib/db.js';
+import { recordSnapshotCapture } from './lib/snapshot-capture.js';
+import { parseManualSnapshotDate } from '../src/lib/portfolio/manualSnapshotDate.js';
 import { eq, and, sql } from 'drizzle-orm';
 
 import { upsertAccount } from '../src/lib/ingestion/flex/account.js';
@@ -21,7 +23,7 @@ import { trackProcess } from '../src/lib/services/processTracking.js';
 import {
   HOUSE_UK_GBP_VALUE,
   HOUSE_UK_TICKER,
-  getGbpUsdRate,
+  fetchGbpUsdRate,
 } from './lib/manual-assets.js';
 
 const { positions, priceHistory, assets } = schema;
@@ -51,8 +53,6 @@ interface ManualPositionEntry {
   quantity: string;
   currency: string;
   valueForeign: number;  // Value in local currency
-  fetchUsdRate?: () => Promise<number>; // Optional: fetch live FX rate
-  fallbackUsdRate: number; // Fallback if fetch fails
 }
 
 type ManualEntry = ManualCashEntry | ManualPositionEntry;
@@ -82,14 +82,12 @@ const MANUAL_ENTRIES: ManualEntry[] = [
     quantity: '1',
     currency: 'GBP',
     valueForeign: HOUSE_UK_GBP_VALUE,
-    fetchUsdRate: getGbpUsdRate,
-    fallbackUsdRate: 1.26, // GBP/USD fallback
   },
 ];
 
 // ── Event-sourced price insertion ────────────────────────────────────
 
-async function insertHouseUkDailyPrice(snapshotDate: string) {
+async function insertHouseUkDailyPrice(snapshotDate: string, gbpUsdRate: number) {
   // Look up HOUSE_UK in the assets table (event-sourced pipeline)
   const [houseAsset] = await db
     .select({ id: assets.id })
@@ -102,8 +100,7 @@ async function insertHouseUkDailyPrice(snapshotDate: string) {
     return;
   }
 
-  // Fetch live GBP/USD rate
-  const gbpUsdRate = await getGbpUsdRate();
+  // Use the same dated FX rate as the portfolio snapshot.
   const priceUsd = (HOUSE_UK_GBP_VALUE * gbpUsdRate).toFixed(2);
 
   await db
@@ -128,7 +125,20 @@ async function insertHouseUkDailyPrice(snapshotDate: string) {
 // ── Main ────────────────────────────────────────────────────────────
 
 async function main() {
-  const snapshotDate = new Date().toISOString().split('T')[0];
+  const capturedAt = new Date();
+  const snapshotDate = parseManualSnapshotDate(process.argv.slice(2), capturedAt);
+  const historical = snapshotDate < capturedAt.toISOString().slice(0, 10);
+  let gbpUsdRate: number;
+  if (historical) {
+    const rows = await db.select({ rate: schema.fxRates.rate }).from(schema.fxRates).where(and(
+      eq(schema.fxRates.snapshotDate, snapshotDate), eq(schema.fxRates.fromCurrency, 'GBP'), eq(schema.fxRates.toCurrency, 'USD'),
+    ));
+    gbpUsdRate = Number(rows[0]?.rate);
+    if (!Number.isFinite(gbpUsdRate) || gbpUsdRate <= 0) throw new Error('Historical GBP/USD rate is unavailable; refusing to use a current rate');
+  } else {
+    gbpUsdRate = await fetchGbpUsdRate();
+    if (!Number.isFinite(gbpUsdRate) || gbpUsdRate <= 0) throw new Error('Invalid GBP/USD rate');
+  }
   console.log(`[Manual] Starting manual snapshot ingestion...`);
   console.log(`[Manual] Snapshot date: ${snapshotDate}`);
 
@@ -166,17 +176,8 @@ async function main() {
           console.log(`${tag} Cash balance: ${inserted} inserted ($${entry.balanceUsd} ${entry.currency})`);
 
         } else if (entry.type === 'position') {
-          // Fetch FX rate if needed
-          let usdRate = entry.fallbackUsdRate;
-          if (entry.fetchUsdRate) {
-            try {
-              usdRate = await entry.fetchUsdRate();
-              console.log(`${tag} FX rate: 1 ${entry.currency} = ${usdRate.toFixed(4)} USD`);
-            } catch (error) {
-              console.warn(`${tag} FX rate fetch failed, using fallback ${usdRate}:`, error);
-            }
-          }
-
+          const usdRate = gbpUsdRate;
+          console.log(`${tag} FX rate: 1 ${entry.currency} = ${usdRate.toFixed(4)} USD`);
           const valueUsd = entry.valueForeign * usdRate;
 
           // Ensure underlying exists
@@ -234,7 +235,9 @@ async function main() {
       console.log(`[Manual] Portfolio snapshots: computed for ${accountIds.length} accounts`);
 
       // Insert today's HOUSE_UK price into price_history for event-sourced pipeline
-      await insertHouseUkDailyPrice(snapshotDate);
+      await insertHouseUkDailyPrice(snapshotDate, gbpUsdRate);
+      // A historical repair cannot establish that today's live/book snapshot is fresh.
+      if (!historical) for (const accountId of accountIds) await recordSnapshotCapture(accountId, snapshotDate, capturedAt, false);
 
       return { entries: MANUAL_ENTRIES.length, accounts: accountIds.length };
     }

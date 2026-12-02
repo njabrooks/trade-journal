@@ -12,6 +12,7 @@
  */
 
 import { db, closeDb, schema } from './lib/db.js';
+import { recordSnapshotCapture } from './lib/snapshot-capture.js';
 import { eq, and, ne } from 'drizzle-orm';
 
 // Deribit API functions
@@ -184,12 +185,13 @@ async function main() {
 
       // ── Step 2: Fetch account balances (spot positions) ─────────
       console.log('\n[Deribit] Fetching account balances...');
-      const summaries = await fetchAllAccountSummaries();
+      const capturedAt = new Date();
+      const summaries = await fetchAllAccountSummaries(true);
       console.log(`[Deribit] Fetched ${summaries.length} account summaries`);
 
       // Fetch index prices for USD conversion
       console.log('[Deribit] Fetching index prices...');
-      const indexPrices = await fetchAllIndexPrices();
+      const indexPrices = await fetchAllIndexPrices(true);
       console.log(`[Deribit] Index prices: ${Array.from(indexPrices.entries()).map(([k, v]) => `${k}=$${v.toFixed(2)}`).join(', ')}`);
 
       // Extract cash balances from stablecoin accounts
@@ -208,7 +210,7 @@ async function main() {
           });
         }
       }
-      const cashInserted = await upsertCashBalances(cashInputs);
+      const cashInserted = await upsertCashBalances(cashInputs, { accountId, snapshotDate, source: 'deribit' });
       console.log(`[Deribit] Cash balances: ${cashInserted} inserted (${cashInputs.map(c => `${c.currency}: $${c.balanceUsd ?? '?'}`).join(', ') || 'none'})`);
 
       // Normalize balances into positions
@@ -330,6 +332,7 @@ async function main() {
         console.log(`[Deribit] Signals: ${triggered.length} triggered`);
       }
 
+      await recordSnapshotCapture(accountId, snapshotDate, capturedAt, balancePositions.length === 0 && cashInputs.length === 0);
       return {
         tradesInserted,
         tradesSkipped,

@@ -1,9 +1,8 @@
 name: HyperLiquid Ingestion
 
-# Crypto markets are 24/7 — run every 4 hours
+# The Home Hub refreshes this 24/7 market every four hours.
 on:
-  schedule:
-    - cron: '0 */4 * * *'
+  # Scheduled ingestion runs on the Home Hub; retain a manual cloud backup.
   workflow_dispatch: # Manual trigger for testing
 
 jobs:

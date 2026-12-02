@@ -17,9 +17,17 @@ export interface CashBalanceInput {
  * then inserts new ones. Idempotent per ingestion run.
  */
 export async function upsertCashBalances(
-  inputs: CashBalanceInput[]
+  inputs: CashBalanceInput[],
+  emptyScope?: Pick<CashBalanceInput, 'accountId' | 'snapshotDate' | 'source'>,
 ): Promise<number> {
-  if (inputs.length === 0) return 0;
+  if (inputs.length === 0) {
+    if (emptyScope) await db.delete(cashBalances).where(and(
+      eq(cashBalances.accountId, emptyScope.accountId),
+      eq(cashBalances.snapshotDate, emptyScope.snapshotDate),
+      eq(cashBalances.source, emptyScope.source),
+    ));
+    return 0;
+  }
 
   // Group by (accountId, snapshotDate, source) for batch delete
   const groups = new Map<string, CashBalanceInput[]>();

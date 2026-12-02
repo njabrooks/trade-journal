@@ -40,6 +40,8 @@ import { db, closeDb, schema } from './lib/db.js';
 import { eq, and, sql, inArray, asc, desc } from 'drizzle-orm';
 import { closeWindowFromArgs } from '../src/lib/portfolio/closedStrategies.js';
 import { gatherClosedStrategies } from './lib/closed-strategies.js';
+import { loadSnapshotHealth } from './lib/snapshot-health.js';
+import { componentMatchesSnapshot } from '../src/lib/portfolio/snapshotFreshness.js';
 
 const {
   positions,
@@ -133,6 +135,8 @@ async function main() {
     : allAccounts.map((a) => a.id);
 
   const accountMap = new Map(allAccounts.map((a) => [a.id, a]));
+  const sourceFreshness = await loadSnapshotHealth(accountIds);
+  const accountDates = new Map(sourceFreshness.sources.map(source => [source.accountId, source.snapshotDate]));
 
   // 2. Fetch aggregate NAV / cash / leverage (per-account latest dates)
   const portfolioResult = await db
@@ -233,7 +237,7 @@ async function main() {
     )
     .orderBy(asc(positions.symbol));
 
-  const allPositions: PositionRow[] = positionRows.map((r) => ({
+  const allPositions: PositionRow[] = positionRows.filter(r => componentMatchesSnapshot(r.snapshotDate, accountDates.get(r.accountId) ?? null)).map((r) => ({
     id: r.id,
     symbol: r.symbol,
     assetClass: r.assetClass,
@@ -301,13 +305,14 @@ async function main() {
   }
 
   // 6. Cash breakdown
-  const cashRows = await db
+  const cashRowsRaw = await db
     .select({
       currency: cashBalances.currency,
       balance: sql<string>`SUM(CAST(${cashBalances.balance} AS NUMERIC))`,
       balanceUsd: sql<string>`SUM(CAST(${cashBalances.balanceUsd} AS NUMERIC))`,
       source: cashBalances.source,
       accountId: cashBalances.accountId,
+      snapshotDate: cashBalances.snapshotDate,
     })
     .from(cashBalances)
     .where(
@@ -320,8 +325,9 @@ async function main() {
         )`
       )
     )
-    .groupBy(cashBalances.currency, cashBalances.source, cashBalances.accountId)
+    .groupBy(cashBalances.currency, cashBalances.source, cashBalances.accountId, cashBalances.snapshotDate)
     .orderBy(desc(sql`SUM(CAST(${cashBalances.balanceUsd} AS NUMERIC))`));
+  const cashRows = cashRowsRaw.filter(row => componentMatchesSnapshot(row.snapshotDate, accountDates.get(row.accountId) ?? null));
 
   // 7. Group by underlying
   const underlyingGroups = new Map<string, {
@@ -366,6 +372,7 @@ async function main() {
   if (formatJson) {
     const output = {
       snapshotDate,
+      sourceFreshness,
       nav,
       totalCashUsd,
       totalAbsNotional,
@@ -440,6 +447,10 @@ async function main() {
     console.log('  PORTFOLIO SNAPSHOT');
     console.log('═══════════════════════════════════════════════════════');
     console.log(`  Date:       ${snapshotDate ?? '—'}`);
+    console.log(`  Sources:    ${sourceFreshness.complete ? 'all current' : 'mixed freshness — see account dates below'}`);
+    for (const source of sourceFreshness.sources) {
+      console.log(`    ${source.account}: ${source.state}; snapshot ${source.snapshotDate ?? 'none'}; captured ${source.capturedAt ?? 'statement date only'}${source.checkedZero ? '; checked zero' : ''}`);
+    }
     console.log(`  NAV:        ${fmtUsd(nav)}`);
     console.log(`  Cash:       ${fmtUsd(totalCashUsd)}`);
     console.log(`  Gross Exp:  ${fmtUsd(totalAbsNotional)}`);

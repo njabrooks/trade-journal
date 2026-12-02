@@ -10,6 +10,7 @@
  */
 
 import { db, closeDb, schema } from './lib/db.js';
+import { recordSnapshotCapture } from './lib/snapshot-capture.js';
 import { eq, and, ne, sql } from 'drizzle-orm';
 
 // Coinbase Prime API functions
@@ -179,13 +180,14 @@ async function main() {
 
       // ── Step 2: Fetch balances (positions) ────────────────────
       console.log('\n[CBP] Fetching balances...');
+      const capturedAt = new Date();
       const balances = await fetchBalances(portfolioId);
       const cbpPositions = normalizeCBPBalances(balances, accountId, snapshotDate);
       console.log(`[CBP] Positions: ${cbpPositions.length} active (non-stablecoin)`);
 
       // ── Step 2b: Extract cash balances ──────────────────────
       const cashInputs = extractCBPCashBalances(balances, accountId, snapshotDate);
-      const cashInserted = await upsertCashBalances(cashInputs);
+      const cashInserted = await upsertCashBalances(cashInputs, { accountId, snapshotDate, source: 'coinbase_prime' });
       console.log(`[CBP] Cash balances: ${cashInserted} inserted (${cashInputs.map(c => `${c.currency}: $${c.balanceUsd ?? '?'}`).join(', ') || 'none'})`);
 
       // ── Step 3: Resolve underlyings and upsert positions ──────
@@ -276,6 +278,7 @@ async function main() {
         console.log(`[CBP] Signals: ${triggered.length} triggered`);
       }
 
+      await recordSnapshotCapture(accountId, snapshotDate, capturedAt, cbpPositions.length === 0 && cashInputs.length === 0);
       return {
         tradesInserted,
         tradesSkipped,

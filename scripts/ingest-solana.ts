@@ -13,6 +13,7 @@
  */
 
 import { db, closeDb, schema } from './lib/db.js';
+import { recordSnapshotCapture } from './lib/snapshot-capture.js';
 import { eq, and, ne } from 'drizzle-orm';
 
 // Solana API functions
@@ -54,6 +55,7 @@ async function ingestWallet(
   // ── Step 1: Fetch token holdings + native SOL ────────────────
   console.log(`${tag} Fetching token holdings...`);
 
+  const capturedAt = new Date();
   const { tokens, nativeBalance } = await fetchTokenHoldings(walletAddress);
   console.log(`${tag} Fetched ${tokens.length} SPL tokens`);
 
@@ -81,7 +83,7 @@ async function ingestWallet(
 
   // ── Step 2b: Extract cash balances ──────────────────────────
   const cashInputs = extractSolanaCashBalances(tokens, accountId, snapshotDate);
-  const cashInserted = await upsertCashBalances(cashInputs);
+  const cashInserted = await upsertCashBalances(cashInputs, { accountId, snapshotDate, source: 'solana' });
   console.log(`${tag} Cash balances: ${cashInserted} inserted (${cashInputs.map(c => `${c.currency}: $${c.balanceUsd ?? '?'}`).join(', ') || 'none'})`);
 
   // ── Step 3: Resolve underlyings and upsert positions ────────
@@ -160,6 +162,7 @@ async function ingestWallet(
     console.log(`${tag} Signals: ${triggered.length} triggered`);
   }
 
+  await recordSnapshotCapture(accountId, snapshotDate, capturedAt, solanaPositions.length === 0 && cashInputs.length === 0);
   return {
     wallet: walletAddress.slice(0, 8) + '...',
     label,
@@ -179,7 +182,10 @@ async function main() {
     process.exit(1);
   }
 
-  const wallets = parseSolanaWallets();
+  const filterIndex = process.argv.indexOf('--wallet-label');
+  const label = filterIndex < 0 ? null : process.argv[filterIndex + 1];
+  const wallets = parseSolanaWallets().filter(wallet => label == null || wallet.label === label);
+  if (!wallets.length || filterIndex >= 0 && !label) throw new Error('No configured Solana wallet matches --wallet-label');
   const snapshotDate = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
 
   console.log(`[Solana] Starting Solana wallet ingestion...`);

@@ -10,6 +10,7 @@
  */
 
 import { db, closeDb, schema } from './lib/db.js';
+import { recordSnapshotCapture } from './lib/snapshot-capture.js';
 import { eq, and, ne, sql } from 'drizzle-orm';
 
 // HyperLiquid API functions
@@ -143,7 +144,7 @@ async function main() {
         if (result.status === 'fulfilled') {
           addMarkPrices(result.value.mids);
         } else {
-          console.warn(`[HL] Failed to fetch perp-dex mark prices: ${result.reason}`);
+          throw new Error('HyperLiquid perp-dex mark-price capture failed', { cause: result.reason });
         }
       }
       console.log(`[HL] Mark prices: ${markPrices.size} assets`);
@@ -229,6 +230,7 @@ async function main() {
 
       // ── Step 3: Fetch perp positions ───────────────────────────
       console.log('\n[HL] Fetching perp positions...');
+      const capturedAt = new Date();
       const perpState = await fetchClearinghouseState(walletAddress);
       const perpPositions = normalizeHLPerpPositions(
         perpState,
@@ -256,7 +258,7 @@ async function main() {
             perpPositions.push(...dexPositions);
           }
         } else {
-          console.warn(`[HL] Failed to fetch perp-dex positions: ${result.reason}`);
+          throw new Error('HyperLiquid perp-dex position capture failed', { cause: result.reason });
         }
       }
       console.log(`[HL] Perp positions: ${perpPositions.length} active`);
@@ -292,8 +294,12 @@ async function main() {
         // account value (spot incl. unified perp equity + staking, the "Account Value" HL shows)
         // to nav_snapshots, so computeAccountLevelSnapshot uses it directly rather than deriving.
         // Verified against HL's reported Account Value to the dollar.
-        const accountValue = latestAccountValue(await fetchPortfolio(walletAddress));
-        if (accountValue > 0) {
+        const portfolio = await fetchPortfolio(walletAddress);
+        const accountValue = latestAccountValue(portfolio);
+        if (!portfolio.some(([period, window]) => ['day', 'week', 'month', 'allTime'].includes(period) && window.accountValueHistory.length > 0) || !Number.isFinite(accountValue)) {
+          throw new Error('HyperLiquid returned no authoritative account value');
+        }
+        {
           await db
             .insert(navSnapshots)
             .values({
@@ -308,12 +314,10 @@ async function main() {
               set: { total: accountValue.toString(), cash: totalCashUsd.toString() },
             });
           console.log(`[HL] Authoritative NAV: $${accountValue.toFixed(0)} (cash: $${totalCashUsd.toFixed(0)})`);
-        } else {
-          console.warn(`[HL] portfolio endpoint returned no account value — nav_snapshots NOT written (would fall back to derived NAV)`);
         }
 
         // Upsert cash balances
-        const cashInserted = await upsertCashBalances(cashInputs);
+        const cashInserted = await upsertCashBalances(cashInputs, { accountId, snapshotDate, source: 'hyperliquid' });
         console.log(`[HL] Cash balances: ${cashInserted} inserted (${cashInputs.map(c => `${c.currency}: $${c.balanceUsd ?? '?'}`).join(', ')})`);
       }
 
@@ -428,6 +432,7 @@ async function main() {
         console.log(`[HL] Signals: ${triggered.length} triggered`);
       }
 
+      await recordSnapshotCapture(accountId, snapshotDate, capturedAt, allPositions.length === 0);
       return {
         tradesInserted,
         tradesSkipped,
