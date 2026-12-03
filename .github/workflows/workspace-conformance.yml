@@ -3,7 +3,7 @@ name: Workspace conformance
 on:
   pull_request:
     paths:
-      - ".github/workflows/**"
+      - ".github/**"
       - ".agents/**"
       - ".claude/**"
       - "capabilities/**"
@@ -15,6 +15,7 @@ on:
       - "launchd/**"
       - "scripts/**"
       - "tests/provider-adapter-inventory.test.ts"
+      - "tests/ci/**"
       - "tests/non-candidate-entry-points.test.ts"
       - "tests/notes-toulmin-adoption.test.ts"
       - "tests/radon-gateway-reconciliation.test.ts"
@@ -54,7 +55,7 @@ on:
     branches:
       - main
     paths:
-      - ".github/workflows/**"
+      - ".github/**"
       - ".agents/**"
       - ".claude/**"
       - "capabilities/**"
@@ -66,6 +67,7 @@ on:
       - "launchd/**"
       - "scripts/**"
       - "tests/provider-adapter-inventory.test.ts"
+      - "tests/ci/**"
       - "tests/non-candidate-entry-points.test.ts"
       - "tests/notes-toulmin-adoption.test.ts"
       - "tests/radon-gateway-reconciliation.test.ts"
@@ -102,6 +104,10 @@ on:
       - "workspace-manifest.json"
       - "provider-entry-points.json"
   workflow_dispatch:
+
+concurrency:
+  group: workspace-conformance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -156,9 +162,6 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Set the present governed evidence date
-        run: echo "WORKSPACE_EVIDENCE_TIME=$(date -u +%F)" >> "$GITHUB_ENV"
-
       - name: Install repository dependencies
         run: npm ci
 
@@ -198,11 +201,12 @@ jobs:
           npx tsx scripts/ops/validate-provider-generation-eligibility.ts
           npx tsx scripts/ops/validate-provider-generation-eligibility.ts --format json
 
-      - name: Validate governed Capabilities
+      # Current eligibility is monitored separately; this job proves release and code regressions.
+      - name: Validate Capability evidence at historical release acceptance
         run: |
           for capability in portfolio-snapshot belief-maintenance belief-research-relation decision-resolution claims-synthesis research-publication research-pipeline thesis-foreground thesis-observation thesis-underwriting belief-evidence-assessment options-vol-analysis portfolio-analysis portfolio-options-advice morning-attention-brief workflow-discovery; do
-            ./workspace validate capability "capabilities/$capability" --evidence-time "$WORKSPACE_EVIDENCE_TIME"
-            ./workspace validate capability "capabilities/$capability" --evidence-time "$WORKSPACE_EVIDENCE_TIME" --format json
+            ./workspace validate capability "capabilities/$capability" --evidence-time "$WORKSPACE_LOCK_EVIDENCE_TIME"
+            ./workspace validate capability "capabilities/$capability" --evidence-time "$WORKSPACE_LOCK_EVIDENCE_TIME" --format json
           done
 
       - name: Validate the immutable published Registry Lock
@@ -210,13 +214,18 @@ jobs:
           ./workspace validate registry-lock capability-registry.json --lock capability-registry-lock.json --mode published --evidence-time "$WORKSPACE_LOCK_EVIDENCE_TIME"
           ./workspace validate registry-lock capability-registry.json --lock capability-registry-lock.json --mode published --evidence-time "$WORKSPACE_LOCK_EVIDENCE_TIME" --format json
 
-      - name: Validate clean staged Provider Entry Point regeneration
+      - name: Reproduce staged Provider Entry Points at historical release acceptance
         run: |
-          current_lock="$RUNNER_TEMP/current-evidence-registry-lock.json"
-          ./workspace resolve registry capability-registry.json --lock "$current_lock" --mode published --evidence-time "$WORKSPACE_EVIDENCE_TIME"
-          ./workspace validate registry-lock capability-registry.json --lock "$current_lock" --mode published --evidence-time "$WORKSPACE_EVIDENCE_TIME" --format json
-          ./workspace validate provider-entry-points . --registry capability-registry.json --lock "$current_lock" --mode published --evidence-time "$WORKSPACE_EVIDENCE_TIME"
-          ./workspace validate provider-entry-points . --registry capability-registry.json --lock "$current_lock" --mode published --evidence-time "$WORKSPACE_EVIDENCE_TIME" --format json
+          release_lock="$RUNNER_TEMP/reproduced-release-registry-lock.json"
+          ./workspace resolve registry capability-registry.json --lock "$release_lock" --mode published --evidence-time "$WORKSPACE_LOCK_EVIDENCE_TIME"
+          ./workspace validate registry-lock capability-registry.json --lock "$release_lock" --mode published --evidence-time "$WORKSPACE_LOCK_EVIDENCE_TIME" --format json
+          ./workspace validate provider-entry-points . --registry capability-registry.json --lock "$release_lock" --mode published --evidence-time "$WORKSPACE_LOCK_EVIDENCE_TIME"
+          ./workspace validate provider-entry-points . --registry capability-registry.json --lock "$release_lock" --mode published --evidence-time "$WORKSPACE_LOCK_EVIDENCE_TIME" --format json
+
+      - name: Test evidence monitoring and notification deduplication
+        run: |
+          python3 -B -m unittest discover -s tests/ci -p "test_*.py"
+          node --test .github/scripts/evidence-review.test.cjs
 
       - name: Prove unavailable support fails before writing
         run: |
