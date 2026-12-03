@@ -1,0 +1,420 @@
+{
+  "date": "2026-12-03",
+  "status": "prepared-not-approved",
+  "issue": "https://github.com/njabrooks/trade-journal/issues/131",
+  "automated_validation": {
+    "focused_governance_tests": 263,
+    "passed": true,
+    "freshness_refusal_preserved": true,
+    "flex_coverage": "5/5",
+    "price_source_health": "31 assets, 100% current",
+    "portfolio_account_health": "20/20 fresh"
+  },
+  "limitations": [
+    "Human semantic review is pending for both providers on each Capability.",
+    "Tests are not a substitute for the required human review or any declared live-provider trial.",
+    "Canonical evidence and immutable published releases have not been renewed."
+  ],
+  "capabilities": [
+    {
+      "capability": "capability:scope:trade-journal/belief-evidence-assessment",
+      "package": "capabilities/belief-evidence-assessment/capability-package.json",
+      "contract": "Given an explicit macro or asset thesis identifier, an explicit assessment request, provenance-bearing evidence, and the Registry-resolved thesis-underwriting dependency, bind analysis to the latest versioned thesis articulation and its complete active, thesis-linked, auto-derived resolution-signal set as { thesisId, thesisType, articulationId, articulationVersion, signalIds }; return a thesis-centric assessment for every bound signal with source provenance, direct semantic bearing, findings, quotations, limitations, recommendation, overall summary, and recording disposition; keep analysis read-only unless recording is explicitly delegated; if recording is delegated, persist atomically only through the deterministic repository recorder; and report unavailable, stale, malformed, or failed outcomes without partial writes or invented state.",
+      "human_requirements": [
+        {
+          "id": "neutral-semantics",
+          "category": "semantic",
+          "description": "Provider instructions preserve the governed underwriting dependency, assessment intent, thesis-centric meaning, conservative hard outcomes, and advisory-only judgment boundary.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/belief-evidence-assessment/adapters/claude.md",
+          "evidence": "capabilities/belief-evidence-assessment/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/belief-evidence-assessment/adapters/codex.md",
+          "evidence": "capabilities/belief-evidence-assessment/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/belief-maintenance",
+      "package": "capabilities/belief-maintenance/capability-package.json",
+      "contract": "Given a declared maintenance mode, bounded target set, and optional dry-run choice, inspect current Trade Journal claims, theses, signals, evidence, cursors, and maintenance worklists; perform only the mode's approved mechanical writes; record auditable changes; surface ambiguous or judgment-bearing outcomes as Decision Items; return a machine-readable summary of reads, writes, cursor movement, decisions surfaced, skips, and failures; never silently resolve a genuine decision or change an entity status.",
+      "human_requirements": [
+        {
+          "id": "neutral-semantics",
+          "category": "semantic",
+          "description": "Provider instructions preserve the loose-agent producer/resolver boundary and Trade Journal authority model.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/belief-maintenance/adapters/claude.md",
+          "evidence": "capabilities/belief-maintenance/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/belief-maintenance/adapters/codex.md",
+          "evidence": "capabilities/belief-maintenance/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/belief-research-relation",
+      "package": "capabilities/belief-research-relation/capability-package.json",
+      "contract": "Given one complete current Notes-owned research insight, the complete Trade Journal promoted-claim identity catalog, current developing and monitoring macro and asset thesis arguments, existing governed relationships, and validated Registry-resolved claims-synthesis and research-publication facts where needed, deterministically prepare a provider-neutral recommendation-only bearing result. Reuse exact provenance-bearing claims regardless of lifecycle status; never duplicate or directly publish a Notes source claim. A relation requires direct semantic proof between an exact source claim assertion and a governed thesis argument; holdings, tickers, keywords, and provider recommendations are never proof. Preserve evidence, reasoning, backing, qualifier, every rebuttal, time horizon, relationship rationale, audit context, and explicit ambiguity. Genuine claim-identity or thesis-bearing judgment, every refuting relation, and each tentative supporting or foundational relation becomes an unresolved Decision Item candidate and is never silently resolved. Persistence requires a short-lived exact user authorization and the sole serializable recorder, which may only reuse or insert exact claim_thesis_mappings and insert unresolved Decision Items plus one complete journal audit. Refuse unavailable, stale, malformed, ambiguous, conflicting, expired, or authority-expanding input without partial writes.",
+      "human_requirements": [
+        {
+          "id": "provider-semantic-equivalence",
+          "category": "semantic",
+          "description": "The exact Claude and Codex adapters preserve Notes/Trade Journal authority, direct semantic bearing, provenance reuse, explicit ambiguity, user authorization, transaction semantics, and the genuine-judgment boundary.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/belief-research-relation/adapters/claude.md",
+          "evidence": "capabilities/belief-research-relation/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/belief-research-relation/adapters/codex.md",
+          "evidence": "capabilities/belief-research-relation/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/claims-synthesis",
+      "package": "capabilities/claims-synthesis/capability-package.json",
+      "contract": "Given an explicit Notes-owned Trade Journal research-insight handoff, load a deterministic SHA-256-bound context in which Notes/Tana owns capture, source material, and Toulmin extraction while Trade Journal owns promoted investment entities and their governed relationships; keep source evidence, existing main claims, synthesized investment claims, and proposed thesis mappings exactly distinct; deterministically reuse any existing main claim with exact (sourceInsightId, sourceClaimId) provenance; preserve counterarguments, qualifiers, and source provenance; consider direct semantic bearing across developing and monitoring asset or macro theses without treating ticker or keyword overlap as proof; return a bounded recommendation-only result with explicit ambiguity and no writes; validate the result against the exact context digest; and report unavailable source, database, environment, or provider states without invented context or mutation.",
+      "human_requirements": [
+        {
+          "id": "provider-semantic-equivalence",
+          "category": "semantic",
+          "description": "The exact Claude and Codex adapters preserve source authority, claim identity, conservative semantic bearing, result bounds, unavailable behavior, and the genuine-judgment boundary.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/claims-synthesis/adapters/claude.md",
+          "evidence": "capabilities/claims-synthesis/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/claims-synthesis/adapters/codex.md",
+          "evidence": "capabilities/claims-synthesis/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/decision-resolution",
+      "package": "capabilities/decision-resolution/capability-package.json",
+      "contract": "Given an interactive Trade Journal repository session, the complete current unresolved Decision Item packet, and the current user's explicit selection of one bounded action, present the decision and its evidence without manufacturing judgment; execute only the selected runbook and approved repository operations; route every entity status change through scripts/ops/update-entity-status.ts; close the exact Decision Item through scripts/ops/resolve-decision.ts --by user; preserve the resulting journal audit and declared write set; and report the resolution, refusal, unavailability, or failure. Missing, ambiguous, inferred, agent-authored, stale, headless, autonomous, scheduled, background, or CI-supplied judgment is refused before any read or write. This Capability is interactive-only and has no unattended or scheduling eligibility.",
+      "human_requirements": [
+        {
+          "id": "provider-semantic-equivalence",
+          "category": "semantic",
+          "description": "The exact Claude and Codex adapters preserve the same interactive-only, genuine-user-judgment, approved-operation, audit, status-transition, failure, and no-scheduling semantics.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/decision-resolution/adapters/claude.md",
+          "evidence": "capabilities/decision-resolution/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/decision-resolution/adapters/codex.md",
+          "evidence": "capabilities/decision-resolution/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/morning-attention-brief",
+      "package": "capabilities/morning-attention-brief/capability-package.json",
+      "contract": "Given a brief date and a deterministic morning bundle with explicit upstream freshness, synthesize one headline, at most five ranked attention items, and a concise body; if required upstream state is stale or missing, identify that limitation in the result; persist at most one morning_briefs row for the date through an idempotent upsert; and never mutate belief entities, journal history, Decision Items, recommendations, positions, or statuses.",
+      "human_requirements": [
+        {
+          "id": "neutral-semantics",
+          "category": "semantic",
+          "description": "Provider instructions preserve synthesis-only judgment and the date-scoped attention contract.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/morning-attention-brief/adapters/claude.md",
+          "evidence": "capabilities/morning-attention-brief/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/morning-attention-brief/adapters/codex.md",
+          "evidence": "capabilities/morning-attention-brief/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/options-vol-analysis",
+      "package": "capabilities/options-vol-analysis/capability-package.json",
+      "contract": "Given an explicit ticker, direction, base and high target, horizon, downside floor, and optional analysis settings, run the canonical Trade Journal volatility-curve analyzer, preserve its complete result semantics, distinguish theoretical chain-derived values from executable quotes, optionally persist exactly one successful analysis report when explicitly requested, and return a machine-readable completed, unavailable, refused, or failed outcome without placing, staging, sizing, or modifying a trade.",
+      "human_requirements": [
+        {
+          "id": "authority-preserving-semantics",
+          "category": "semantic",
+          "description": "Provider instructions preserve Trade Journal analysis semantics and distinguish theoretical chain-derived values from Radon-owned gateway control, qualification, and executable quotes without adding trade authority.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/options-vol-analysis/adapters/claude.md",
+          "evidence": "capabilities/options-vol-analysis/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/options-vol-analysis/adapters/codex.md",
+          "evidence": "capabilities/options-vol-analysis/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/portfolio-analysis",
+      "package": "capabilities/portfolio-analysis/capability-package.json",
+      "contract": "Given an explicit portfolio question, optional account UUIDs, and up to five complete optional volatility-analysis requests, resolve the governed portfolio-snapshot and options-vol-analysis dependencies, preserve their complete results and reported freshness, return evidence-grounded observations about portfolio state and option structures, identify every refused or unavailable dependency explicitly, and perform no writes, executable quote operations, order sizing, or trade actions.",
+      "human_requirements": [
+        {
+          "id": "read-only-authority-boundary",
+          "category": "semantic",
+          "description": "Provider instructions preserve current portfolio-analysis intent while excluding generic connector access, persistence, gateway and executable-quote authority, order sizing, user-decision resolution, and trade execution.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/portfolio-analysis/adapters/claude.md",
+          "evidence": "capabilities/portfolio-analysis/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/portfolio-analysis/adapters/codex.md",
+          "evidence": "capabilities/portfolio-analysis/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/portfolio-options-advice",
+      "package": "capabilities/portfolio-options-advice/capability-package.json",
+      "contract": "Given either morning-batch or LEAP mode, current portfolio and regime context, standing constraints, and eligible market-data access, generate and judge bounded option candidates, live-verify every selected structure where required, persist only genuine recommendation batches with the established dashboard result shape, return explicit empty or unavailable outcomes, and never place, route, stage, or modify an order.",
+      "human_requirements": [
+        {
+          "id": "neutral-semantics",
+          "category": "semantic",
+          "description": "Provider instructions preserve portfolio-aware recommendation semantics without redefining Radon-owned access or implying execution authority.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/portfolio-options-advice/adapters/claude.md",
+          "evidence": "capabilities/portfolio-options-advice/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/portfolio-options-advice/adapters/codex.md",
+          "evidence": "capabilities/portfolio-options-advice/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/portfolio-snapshot",
+      "package": "capabilities/portfolio-snapshot/capability-package.json",
+      "contract": "Given an optional list of account UUIDs and a human or JSON output choice, return the latest available portfolio snapshot from Trade Journal's remote source of truth, including snapshot date, NAV, cash, leverage, owner and underlying breakdowns, strategies, unlinked positions, and cash balances; report unavailable data or execution failures honestly and perform no writes.",
+      "human_requirements": [
+        {
+          "id": "neutral-semantics",
+          "category": "semantic",
+          "description": "Provider-specific instructions preserve the provider-neutral portfolio snapshot contract and Trade Journal authority boundaries.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/portfolio-snapshot/adapters/claude.md",
+          "evidence": "capabilities/portfolio-snapshot/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/portfolio-snapshot/adapters/codex.md",
+          "evidence": "capabilities/portfolio-snapshot/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/research-pipeline",
+      "package": "capabilities/research-pipeline/capability-package.json",
+      "contract": "Given one explicit Trade Journal research insight, return independently invocable, deterministic, bounded, zero-write results for pipeline_status, idea_intake, thesis_formalization, unknown_mapping, research_preparation, unknown_research, evidence_synthesis, thesis_expression, gate_decision, or graduation, or compose exact stage results with Registry-locked claims-synthesis, research-publication, belief-research-relation, and thesis-underwriting dependencies into the ordered aggregate lifecycle. Notes/Tana owns capture, source material, and Toulmin extraction. Trade Journal stage results preserve exact provenance, source-linked evidence, reasoning, backing, qualifier, every rebuttal, time horizon, contradictions, ambiguity, audit context, idempotency, and genuine user judgment without persisting anything. Research preparation is portable and provider-neutral; unavailable research remains unavailable; evidence synthesis retains unresolved contradictions; expression provides no position size or trade instruction; gate recommendations remain judgment_required until the user records an audited decision; graduation is a provenance-bound handoff plan that remains judgment_required until the user accepts its exact digest, preserves decline as refused, proposes initial lifecycle developing, and has no persistence or status authority. The aggregate remains coordination-only and zero-write. The ten former Claude procedures and ten headless projections are protective tombstones that preserve their discovery paths and exact governed replacements but cannot execute legacy file or database persistence; rollback remains available from accepted pre-contraction revision 051c1c57c9dd447c930e4352262d6c4cd6f90fe2. No stage, aggregate, or tombstone has scheduler, credential, production-data, status, Decision Item resolution, signal configuration, strategy, position, order, trade, generic write, or database authority.",
+      "human_requirements": [
+        {
+          "id": "provider-semantic-equivalence",
+          "category": "semantic",
+          "description": "Exact Claude and Codex adapters preserve lifecycle, authority, provenance, source and environment limits, judgment, stage delegation, contraction, rollback, and zero-write semantics.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/research-pipeline/adapters/claude.md",
+          "evidence": "capabilities/research-pipeline/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/research-pipeline/adapters/codex.md",
+          "evidence": "capabilities/research-pipeline/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/research-publication",
+      "package": "capabilities/research-publication/capability-package.json",
+      "contract": "Given a validated recommendation-only result from the Registry-resolved claims-synthesis Capability, re-read the complete current Notes-owned source and Trade Journal claim/thesis context; preserve the exact distinction between source evidence, synthesis recommendations, existing promoted claims, an explicit user publication decision, and governed claim-thesis relationships; deterministically prepare only unambiguous thesis-related candidates; require a short-lived user authorization token cryptographically bound to the exact prepared publication digest and naming every accepted claim and relationship; and, only through the purpose-built repository recorder, atomically reuse exact provenance claims, create accepted draft investment claims, create accepted claim-thesis relationships, and record one complete journal audit. Refuse unavailable, stale, malformed, ambiguous, conflicting, expired, or authority-expanding input without partial writes.",
+      "human_requirements": [
+        {
+          "id": "provider-semantic-equivalence",
+          "category": "semantic",
+          "description": "The exact Claude and Codex adapters preserve Notes/Trade Journal authority, recommendation-versus-authorization meaning, conservative ambiguity, provenance reuse, transactional publication, and the genuine-judgment boundary.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/research-publication/adapters/claude.md",
+          "evidence": "capabilities/research-publication/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/research-publication/adapters/codex.md",
+          "evidence": "capabilities/research-publication/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/thesis-foreground",
+      "package": "capabilities/thesis-foreground/capability-package.json",
+      "contract": "Given a live interactive Trade Journal repository session, one explicit macro or asset thesis, and one explicit foreground request, return a conversational query, what-changed, observation, evidence-assessment, or re-underwriting result grounded in the current living underwriting, linked provenance-bearing evidence, resolution signals, portfolio context, and governed dependencies. Query and what-changed are read-only. Observation, optional evidence recording, and re-underwriting delegate only to the Registry-resolved thesis-observation, belief-evidence-assessment, and thesis-underwriting Capabilities and cannot exceed their write sets. Re-underwriting requires the current user's explicit request and complete evidence inputs; recording evidence requires the current user's explicit recording choice. Missing or ambiguous target, missing intent, incomplete evidence, absent current underwriting where required, missing user judgment, unavailable prerequisites, headless or unattended execution, and every scheduling request are refused or unavailable before any write. This Capability is interactive-only and has no unattended or scheduling eligibility.",
+      "human_requirements": [
+        {
+          "id": "provider-semantic-equivalence",
+          "category": "semantic",
+          "description": "The exact Claude and Codex adapters preserve equivalent single-thesis query, delta, observation, assessment, re-underwriting, refusal, result, and no-scheduling semantics.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/thesis-foreground/adapters/claude.md",
+          "evidence": "capabilities/thesis-foreground/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/thesis-foreground/adapters/codex.md",
+          "evidence": "capabilities/thesis-foreground/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/thesis-observation",
+      "package": "capabilities/thesis-observation/capability-package.json",
+      "contract": "Given a governed observation time and a bounded set of due Tier-1 monitoring theses, gather current attributable sources and fresh price context, assess each active qualitative signal from the thesis's perspective, persist only observation artifacts, signal evidence snapshots, and their audit history, and return a directive per-signal result; never create or resolve Decision Items or mutate thesis, strategy, claim, or signal status.",
+      "human_requirements": [
+        {
+          "id": "neutral-semantics",
+          "category": "semantic",
+          "description": "Provider instructions preserve thesis-centric signal polarity and the sensing-only boundary.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/thesis-observation/adapters/claude.md",
+          "evidence": "capabilities/thesis-observation/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/thesis-observation/adapters/codex.md",
+          "evidence": "capabilities/thesis-observation/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/thesis-underwriting",
+      "package": "capabilities/thesis-underwriting/capability-package.json",
+      "contract": "Given an identified macro or asset thesis, its complete linked provenance-bearing claims and observations, prior articulation, relevant compositional context, and any available signal-quality inputs, produce a new versioned thesis articulation and derived resolution signals; preserve claim linkage and rebuttal handling, require relation of in-scope unlinked claims before writing, refine the resolution section from actionable quality or candidate inputs, carry forward prior signal lineage whenever a statement continues it, record only the bounded articulation, signal, candidate-resolution, and audit writes supplied by the repository scripts, does not change thesis status, and reports unavailable inputs or execution failures explicitly.",
+      "human_requirements": [
+        {
+          "id": "neutral-semantics",
+          "category": "semantic",
+          "description": "Provider-specific instructions preserve the Trade Journal living-underwriting contract, explicit delegated headless constraint, provenance, and loose-agent judgment boundary.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/thesis-underwriting/adapters/claude.md",
+          "evidence": "capabilities/thesis-underwriting/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/thesis-underwriting/adapters/codex.md",
+          "evidence": "capabilities/thesis-underwriting/evidence/codex.json"
+        }
+      ]
+    },
+    {
+      "capability": "capability:scope:trade-journal/workflow-discovery",
+      "package": "capabilities/workflow-discovery/capability-package.json",
+      "contract": "Given an interactive request in a Trade Journal checkout, identify the applicable workflow from the validated repository inventory, report ambiguity or unavailable support honestly, and return the exact governed adapter or retained repository-authored migration input that owns the workflow procedure; discovery itself performs no provider, database, investment, tracker, scheduler, or cross-repository operation.",
+      "human_requirements": [
+        {
+          "id": "authority-preserving-semantics",
+          "category": "semantic",
+          "description": "The adapter preserves repository, provider, external Capability, write, and judgment authorities without reproducing workflow-specific procedure.",
+          "evidence_type": "human"
+        }
+      ],
+      "adapters": [
+        {
+          "provider": "claude",
+          "source": "capabilities/workflow-discovery/adapters/claude.md",
+          "evidence": "capabilities/workflow-discovery/evidence/claude.json"
+        },
+        {
+          "provider": "codex",
+          "source": "capabilities/workflow-discovery/adapters/codex.md",
+          "evidence": "capabilities/workflow-discovery/evidence/codex.json"
+        }
+      ]
+    }
+  ]
+}
