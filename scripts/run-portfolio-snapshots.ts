@@ -3,6 +3,7 @@ import { db, closeDb, schema } from './lib/db.js';
 import { spawn } from 'child_process';
 import { inArray } from 'drizzle-orm';
 import { loadSnapshotAccounts, loadSnapshotHealth } from './lib/snapshot-health.js';
+import { runMorningWatch } from './lib/morning-watch-webhook.js';
 import { runSnapshotCycle, type SnapshotTask } from '../src/lib/portfolio/snapshotCycle.js';
 import { parseSolanaWallets } from '../src/lib/ingestion/solana/api.js';
 import { upsertAccount } from '../src/lib/ingestion/flex/account.js';
@@ -72,7 +73,8 @@ async function main() {
     log: message => console.log(`[Snapshots] ${message}`),
   }, process.argv.includes('--force'));
   const health = await loadSnapshotHealth();
-  console.log(JSON.stringify({ ...result, health }, null, 2));
+  const morningWatch = await runMorningWatch(health.complete);
+  console.log(JSON.stringify({ ...result, health, morningWatch }, null, 2));
   if (health.sources.some(source => source.state === 'stale' || source.state === 'unverified')) process.exitCode = 2;
   else if (result.failed.length) process.exitCode = 1;
 }
